@@ -202,8 +202,8 @@ export function ApplicationExplorer() {
       return <Icon className={cls} aria-hidden />;
     }
     if (k === "inverter")
-      return <Image src={d.inverterRender} alt="" width={401} height={555} className="h-9 w-auto sm:h-[52px]" sizes="40px" />;
-    return <Image src="/images/models/olb-battery-preview.webp" alt="" width={313} height={597} className="h-9 w-auto sm:h-[52px]" sizes="30px" />;
+      return <Image src={d.inverterRender} alt="" width={715} height={954} className="h-9 w-auto sm:h-[52px]" sizes="40px" />;
+    return <Image src="/images/models/olb-battery-preview.webp" alt="" width={1492} height={514} className="h-auto w-[64px] sm:w-[110px]" sizes="110px" />;
   };
 
   return (

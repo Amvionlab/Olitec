@@ -118,11 +118,11 @@ export function ProductMediaViewer({
           />
         ) : (
           <div
-            className="relative flex w-full flex-col items-center justify-center rounded-[20px] bg-gradient-to-b from-[#FAFBFD] to-[#F3F5F8] p-5"
+            className="relative flex w-full flex-col items-center justify-center rounded-[20px] bg-[radial-gradient(ellipse_70%_60%_at_50%_42%,#FFFFFF_0%,#EDF0F4_58%,#DDE2E8_100%)] p-5"
             style={{ height: `${viewerHeight}px` }}
           >
             {category.toLowerCase().includes("inverter") || isBattery ? (
-              <div className="relative size-full max-w-[340px]">
+              <div className={`relative size-full ${isBattery && batteryVariant !== "stack" ? "max-w-[440px]" : "max-w-[340px]"}`}>
                 <Image
                   src={getProductPosterSrc(category, name, model, isBattery ? batteryVariant : undefined)}
                   alt={`${name}${isBattery ? (batteryVariant === "stack" ? " (Battery Stack)" : " (Wall Mount)") : ""} (${model})`}

@@ -166,7 +166,7 @@ export function BusinessLines() {
 <article
   key={line.key}
   inert={active !== idx}
-  className="relative isolate min-w-full w-full shrink-0 min-h-[460px] sm:min-h-[500px] xl:min-h-[520px] overflow-hidden rounded-[25px] bg-[#0C111A]"
+  className="relative isolate min-w-full w-full shrink-0 min-h-[460px] sm:min-h-[540px] md:min-h-[660px] lg:min-h-0 lg:h-[clamp(600px,min(calc(100svh-120px),56vw),860px)] overflow-hidden rounded-[25px] bg-[#0C111A]"
 >
   {/* Background image — defer slides 1 & 2 until #services nears viewport */}
   <div className="absolute inset-0 z-0">
@@ -192,7 +192,7 @@ export function BusinessLines() {
   />
 
   {/* Text directly on image */}
-  <div className="relative z-[2] flex min-h-[460px] sm:min-h-[500px] xl:min-h-[520px] items-end p-6 sm:p-10 xl:p-14">
+  <div className="relative z-[2] flex min-h-[460px] sm:min-h-[540px] md:min-h-[660px] lg:h-full lg:min-h-0 items-end p-6 sm:p-10 xl:p-14">
     <div className="max-w-[650px]">
       <p
         className="mb-3 text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-[#FCBC62]"

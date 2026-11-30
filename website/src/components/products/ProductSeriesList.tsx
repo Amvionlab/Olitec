@@ -144,7 +144,7 @@ export function ProductSeriesList({ series }: { series: readonly SeriesItem[] })
 
                 {/* 3. Right Column: 360 Turntable 3D Showcase (lg:col-span-4) */}
                 <div className="lg:col-span-4 xl:col-span-4 flex flex-col">
-                  <div className="relative flex-1 h-full min-h-[380px] w-full flex flex-col overflow-hidden rounded-[26px] border border-slate-200 bg-gradient-to-b from-[#f9fafb] via-white to-[#f4f5f7] shadow-[0_8px_30px_rgb(0_0_0/0.03)] transition">
+                  <div className="relative flex-1 h-full min-h-[380px] w-full flex flex-col overflow-hidden rounded-[26px] border border-slate-200 bg-[radial-gradient(ellipse_70%_60%_at_50%_45%,#FFFFFF_0%,#EDF0F4_58%,#DDE2E8_100%)] shadow-[0_8px_30px_rgb(0_0_0/0.03)] transition">
                     {category === "Battery" && (
                       <div className="absolute top-3 left-3 z-20 inline-flex items-center gap-1 rounded-full bg-white/90 p-1 shadow-xs ring-1 ring-black/10 backdrop-blur-sm">
                         <button
