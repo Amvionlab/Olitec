@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS media_items (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  type ENUM('article', 'video', 'social') NOT NULL DEFAULT 'article',
+  title VARCHAR(255) NOT NULL,
+  source VARCHAR(120) NOT NULL,
+  published_label VARCHAR(80) NOT NULL,
+  url VARCHAR(1000) NOT NULL,
+  excerpt TEXT NOT NULL,
+  badge VARCHAR(80) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_media_type_created (type, created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  setting_key VARCHAR(64) NOT NULL,
+  setting_value VARCHAR(255) NOT NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (setting_key)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

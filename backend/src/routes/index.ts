@@ -3,6 +3,7 @@ import { adminRoutes } from "./admin.routes.js";
 import { authRoutes } from "./auth.routes.js";
 import { customerRoutes } from "./customer.routes.js";
 import { productRoutes } from "./product.routes.js";
+import { mediaRoutes } from "./media.routes.js";
 import { serviceRequestRoutes } from "./service-request.routes.js";
 import { supportRoutes } from "./support.routes.js";
 import { warrantyRegistrationRoutes } from "./warranty-registration.routes.js";
@@ -14,6 +15,7 @@ export const apiRoutes: FastifyPluginAsync = async (app) => {
   await app.register(authRoutes, { prefix: "/auth" });
   await app.register(customerRoutes, { prefix: "/customers" });
   await app.register(productRoutes, { prefix: "/products" });
+  await app.register(mediaRoutes, { prefix: "/media" });
   await app.register(warrantyRoutes, { prefix: "/warranties" });
   await app.register(adminRoutes, { prefix: "/admin" });
   await app.register(adminInquiryRoutes, { prefix: "/admin" });

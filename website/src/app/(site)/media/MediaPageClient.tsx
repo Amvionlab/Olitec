@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ExternalLink,
   Plus,
@@ -8,135 +8,88 @@ import {
   Trash2,
   Check,
   X,
-  ShieldAlert,
+  AlertTriangle,
+  Newspaper,
+  RefreshCw,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { getStoredUser, type UserProfile } from "@/services/auth";
-
-interface MediaItem {
-  id: string;
-  type: "article" | "video" | "social";
-  title: string;
-  source: string;
-  date: string;
-  url: string;
-  excerpt: string;
-  badge: string;
-}
-
-const INITIAL_MEDIA: MediaItem[] = [
-  {
-    id: "m1",
-    type: "article",
-    title: "Olitec Unveils Next-Gen Hybrid Inverters & LFP Storage Systems in Tamil Nadu",
-    source: "Clean Energy India",
-    date: "November 2026",
-    url: "https://www.linkedin.com/company/olitec",
-    excerpt:
-      "Olitec's new manufacturing facility in Katpadi, Vellore begins delivery of indigenous single-phase and three-phase hybrid inverters engineered for Indian grid resilience.",
-    badge: "Industry Feature",
-  },
-  {
-    id: "m2",
-    type: "video",
-    title: "Inside Olitec's R&D Facility: Powering 24/7 Clean Energy with LFP Batteries",
-    source: "YouTube",
-    date: "October 2026",
-    url: "https://www.youtube.com",
-    excerpt:
-      "Take an exclusive walkthrough of our state-of-the-art power electronics testing and passive convection thermal validation labs.",
-    badge: "Video Tour",
-  },
-  {
-    id: "m3",
-    type: "social",
-    title: "Why Indian Commercial Installations Require Unbalanced Three-Phase Inverters",
-    source: "LinkedIn Post",
-    date: "October 2026",
-    url: "https://www.linkedin.com/company/olitec",
-    excerpt:
-      "Real-world commercial sites rarely have equal loads across R, Y, and B phases. Our OLI-3H series supports up to 100% phase imbalance safely.",
-    badge: "Technical Note",
-  },
-  {
-    id: "m4",
-    type: "article",
-    title: "Empowering Distributed Solar: How Olitec is Solving Peak Load Challenges",
-    source: "Renewable Tech Review",
-    date: "September 2026",
-    url: "https://www.linkedin.com/company/olitec",
-    excerpt:
-      "With built-in peak shaving and smart time-of-use scheduling, Olitec inverters reduce grid strain while ensuring uninterrupted hospital and factory uptime.",
-    badge: "Press Release",
-  },
-  {
-    id: "m5",
-    type: "social",
-    title: "From Butterfly Appliances Heritage to Modern Clean Tech Manufacturing",
-    source: "Instagram",
-    date: "August 2026",
-    url: "https://www.instagram.com",
-    excerpt:
-      "Four decades of precision manufacturing excellence now channelled into creating India's most dependable solar and energy storage hardware.",
-    badge: "Company Story",
-  },
-  {
-    id: "m6",
-    type: "video",
-    title: "Hybrid Inverter vs Traditional UPS: Understanding The Difference",
-    source: "YouTube",
-    date: "July 2026",
-    url: "https://www.youtube.com",
-    excerpt:
-      "A 5-minute technical guide explaining sub-10ms switchover, solar priority routing, and lithium battery management.",
-    badge: "Explainer Video",
-  },
-];
+import {
+  createMediaItem,
+  deleteMediaItem,
+  getMediaItems,
+  updateMediaItem,
+  type MediaItem,
+  type MediaType,
+} from "@/services/media";
 
 export function MediaPageClient() {
-  const [items, setItems] = useState<MediaItem[]>(INITIAL_MEDIA);
-  const [filter, setFilter] = useState<"all" | "article" | "video" | "social">("all");
+  const [items, setItems] = useState<MediaItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"all" | MediaType>("all");
   const [user, setUser] = useState<UserProfile | null>(null);
 
-  // Modal State for Add & Edit
+  // Add/Edit Modal State
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState<MediaItem | null>(null);
-
-  // Form Fields
-  const [pasteType, setPasteType] = useState<"article" | "video" | "social">("article");
+  const [pasteType, setPasteType] = useState<MediaType>("article");
   const [pasteTitle, setPasteTitle] = useState("");
   const [pasteUrl, setPasteUrl] = useState("");
   const [pasteSource, setPasteSource] = useState("");
   const [pasteExcerpt, setPasteExcerpt] = useState("");
   const [pasteBadge, setPasteBadge] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Track authenticated user & listen for auth changes
+  // Delete Confirmation Modal State
+  const [deletingItem, setDeletingItem] = useState<MediaItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const loadMedia = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await getMediaItems();
+      setItems(data);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : "Failed to load media updates.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     setUser(getStoredUser());
     const onAuth = () => setUser(getStoredUser());
     window.addEventListener("olitec_auth_change", onAuth);
 
-    // Load persisted media items if available
-    const saved = localStorage.getItem("olitec_media_items");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setItems(parsed);
-        }
-      } catch {}
-    }
+    void loadMedia();
 
     return () => window.removeEventListener("olitec_auth_change", onAuth);
-  }, []);
+  }, [loadMedia]);
+
+  // Close open modals on Escape
+  useEffect(() => {
+    if (!showModal && !deletingItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (deletingItem && !isDeleting) {
+        setDeletingItem(null);
+        setDeleteError(null);
+      } else if (showModal && !isSubmitting) {
+        setShowModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showModal, deletingItem, isDeleting, isSubmitting]);
 
   const isAdmin = user?.role === "admin";
-
-  const saveItems = (updated: MediaItem[]) => {
-    setItems(updated);
-    localStorage.setItem("olitec_media_items", JSON.stringify(updated));
-  };
 
   const openAddModal = () => {
     setEditingItem(null);
@@ -146,6 +99,8 @@ export function MediaPageClient() {
     setPasteSource("");
     setPasteExcerpt("");
     setPasteBadge("");
+    setFormError(null);
+    setSaveSuccess(false);
     setShowModal(true);
   };
 
@@ -157,72 +112,99 @@ export function MediaPageClient() {
     setPasteSource(item.source);
     setPasteExcerpt(item.excerpt);
     setPasteBadge(item.badge);
+    setFormError(null);
+    setSaveSuccess(false);
     setShowModal(true);
   };
 
-  const handleDelete = (id: string) => {
+  const openDeleteModal = (item: MediaItem) => {
     if (!isAdmin) return;
-    if (window.confirm("Are you sure you want to delete this media item?")) {
-      const updated = items.filter((it) => it.id !== id);
-      saveItems(updated);
-    }
+    setDeleteError(null);
+    setDeletingItem(item);
   };
 
-  const handleFormSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!pasteUrl || !pasteTitle) return;
-
-    if (editingItem) {
-      // Update existing item
-      const updated = items.map((it) =>
-        it.id === editingItem.id
-          ? {
-              ...it,
-              type: pasteType,
-              title: pasteTitle,
-              url: pasteUrl,
-              source: pasteSource || "Editorial",
-              excerpt: pasteExcerpt || it.excerpt,
-              badge:
-                pasteBadge ||
-                (pasteType === "video"
-                  ? "Video Tour"
-                  : pasteType === "social"
-                  ? "Social Update"
-                  : "Article"),
-            }
-          : it
+  const confirmDelete = async () => {
+    if (!isAdmin || !deletingItem || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteMediaItem(deletingItem.id);
+      setItems((prev) => prev.filter((it) => it.id !== deletingItem.id));
+      setDeletingItem(null);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : "Could not delete media item. Please try again.",
       );
-      saveItems(updated);
-    } else {
-      // Add new item
-      const newItem: MediaItem = {
-        id: `m_${Date.now()}`,
-        type: pasteType,
-        title: pasteTitle,
-        source: pasteSource || "Web Publication",
-        date: "Just added",
-        url: pasteUrl,
-        excerpt: pasteExcerpt || "Published by Olitec corporate communications.",
-        badge:
-          pasteBadge ||
-          (pasteType === "video"
-            ? "Video"
-            : pasteType === "social"
-            ? "Social Update"
-            : "Press Release"),
-      };
-      saveItems([newItem, ...items]);
+    } finally {
+      setIsDeleting(false);
     }
-
-    setSaveSuccess(true);
-    setTimeout(() => {
-      setSaveSuccess(false);
-      setShowModal(false);
-    }, 1000);
   };
 
-  const filteredItems = items.filter((item) => filter === "all" || item.type === filter);
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pasteUrl.trim() || !pasteTitle.trim() || isSubmitting) return;
+
+    setIsSubmitting(true);
+    setFormError(null);
+    try {
+      if (editingItem) {
+        const updated = await updateMediaItem(editingItem.id, {
+          type: pasteType,
+          title: pasteTitle.trim(),
+          url: pasteUrl.trim(),
+          source: pasteSource.trim() || "Editorial",
+          excerpt: pasteExcerpt.trim() || editingItem.excerpt,
+          badge:
+            pasteBadge.trim() ||
+            (pasteType === "video"
+              ? "Video Tour"
+              : pasteType === "social"
+              ? "Social Update"
+              : "Article"),
+        });
+        setItems((prev) =>
+          prev.map((it) => (it.id === editingItem.id ? updated : it)),
+        );
+      } else {
+        const created = await createMediaItem({
+          type: pasteType,
+          title: pasteTitle.trim(),
+          url: pasteUrl.trim(),
+          source: pasteSource.trim() || "Web Publication",
+          excerpt:
+            pasteExcerpt.trim() || "Published by Olitec corporate communications.",
+          badge:
+            pasteBadge.trim() ||
+            (pasteType === "video"
+              ? "Video"
+              : pasteType === "social"
+              ? "Social Update"
+              : "Press Release"),
+        });
+        setItems((prev) => [created, ...prev]);
+      }
+
+      setSaveSuccess(true);
+      setTimeout(() => {
+        setSaveSuccess(false);
+        setShowModal(false);
+      }, 800);
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Unable to save media item. Check your admin session and try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const filteredItems = items.filter(
+    (item) => filter === "all" || item.type === filter,
+  );
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 sm:px-8 py-10">
@@ -271,7 +253,7 @@ export function MediaPageClient() {
               "rounded-full px-5 py-2 text-xs font-bold transition cursor-pointer",
               filter === tab.id
                 ? "bg-[#161E2C] text-white shadow-xs"
-                : "bg-slate-100 text-[#3C424C] hover:bg-slate-200"
+                : "bg-slate-100 text-[#3C424C] hover:bg-slate-200",
             )}
           >
             {tab.label}
@@ -279,85 +261,147 @@ export function MediaPageClient() {
         ))}
       </div>
 
-      {/* Media Cards Grid */}
-      <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {filteredItems.map((item) => (
-          <article
-            key={item.id}
-            className="group relative flex flex-col justify-between rounded-3xl border border-[#E6E2D8] bg-white p-6 shadow-xs transition hover:border-[#E8962C] hover:shadow-md"
+      {/* Content Area */}
+      {loading ? (
+        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="h-60 animate-pulse rounded-3xl border border-[#E6E2D8] bg-[#FFFDF9] p-6"
+            >
+              <div className="h-5 w-28 rounded-full bg-[#EFE9DD]" />
+              <div className="mt-5 h-5 w-5/6 rounded bg-[#EFE9DD]" />
+              <div className="mt-2 h-5 w-2/3 rounded bg-[#EFE9DD]" />
+              <div className="mt-4 h-12 w-full rounded bg-[#F5F1E8]" />
+            </div>
+          ))}
+        </div>
+      ) : loadError ? (
+        <div className="mt-8 flex flex-col items-center justify-center rounded-3xl border border-red-200 bg-red-50/60 px-6 py-12 text-center">
+          <AlertTriangle className="size-8 text-red-600" />
+          <p className="mt-3 text-sm font-bold text-[#161E2C]">Unable to load media updates</p>
+          <p className="mt-1 max-w-md text-xs text-[#6B7280]">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadMedia()}
+            className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#161E2C] px-5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition cursor-pointer"
           >
-            <div>
-              <div className="flex items-center justify-between text-xs text-[#6B7280]">
-                <span className="rounded-full bg-[#FFF7EA] px-3 py-1 font-bold text-[#9A5508] border border-[#FFDDAA]">
-                  {item.badge}
-                </span>
-                <div className="flex items-center gap-2">
-                  <span>{item.date}</span>
+            <RefreshCw className="size-3.5" />
+            <span>Try Again</span>
+          </button>
+        </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="mt-8 flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#D8D1C3] bg-[#FFFDF9] px-6 py-14 text-center">
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-[#FFF7EA] text-[#9A5508] border border-[#FFDDAA]">
+            <Newspaper className="size-6" />
+          </div>
+          <p className="mt-4 text-base font-bold text-[#161E2C]">
+            {items.length === 0 ? "No media updates published yet" : "No items in this category"}
+          </p>
+          <p className="mt-1 max-w-md text-xs text-[#6B7280]">
+            {items.length === 0
+              ? "Press releases, articles, and video stories added here will appear for all visitors."
+              : "Switch tabs above or add a new media item under this category."}
+          </p>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="mt-5 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#E8962C] to-[#F3BE48] px-5 py-2.5 text-xs font-bold text-[#161E2C] hover:brightness-105 transition shadow-sm cursor-pointer"
+            >
+              <Plus className="size-4" strokeWidth={2.5} />
+              <span>Add Media Link</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredItems.map((item) => (
+            <article
+              key={item.id}
+              className="group relative flex flex-col justify-between rounded-3xl border border-[#E6E2D8] bg-white p-6 shadow-xs transition hover:border-[#E8962C] hover:shadow-md"
+            >
+              <div>
+                <div className="flex items-center justify-between text-xs text-[#6B7280]">
+                  <span className="rounded-full bg-[#FFF7EA] px-3 py-1 font-bold text-[#9A5508] border border-[#FFDDAA]">
+                    {item.badge}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span>{item.date}</span>
 
-                  {/* Admin Actions: Edit & Delete (ONLY visible to Admin) */}
-                  {isAdmin && (
-                    <div className="ml-1 flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(item)}
-                        title="Edit Media Item"
-                        className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-[#161E2C] transition cursor-pointer"
-                      >
-                        <Pencil className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(item.id)}
-                        title="Delete Media Item"
-                        className="rounded-full p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 transition cursor-pointer"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                  )}
+                    {/* Admin Actions: Edit & Delete (ONLY visible to Admin) */}
+                    {isAdmin && (
+                      <div className="ml-1 flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(item)}
+                          title="Edit Media Item"
+                          aria-label={`Edit ${item.title}`}
+                          className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-[#161E2C] transition cursor-pointer"
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openDeleteModal(item)}
+                          title="Delete Media Item"
+                          aria-label={`Delete ${item.title}`}
+                          className="rounded-full p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 transition cursor-pointer"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
+
+                <h2 className="mt-4 text-lg font-bold text-[#161E2C] leading-snug line-clamp-2">
+                  {item.title}
+                </h2>
+
+                <p className="mt-3 text-xs leading-relaxed text-[#3C424C] line-clamp-3">
+                  {item.excerpt}
+                </p>
               </div>
 
-              <h2 className="mt-4 text-lg font-bold text-[#161E2C] leading-snug line-clamp-2">
-                {item.title}
-              </h2>
+              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#6B7280]">
+                  {item.source}
+                </span>
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#9A5508] hover:underline"
+                >
+                  <span>Read / Watch</span>
+                  <ExternalLink className="size-3" />
+                </a>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
 
-              <p className="mt-3 text-xs leading-relaxed text-[#3C424C] line-clamp-3">
-                {item.excerpt}
-              </p>
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#6B7280]">
-                {item.source}
-              </span>
-              <a
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#9A5508] hover:underline"
-              >
-                <span>Read / Watch</span>
-                <ExternalLink className="size-3" />
-              </a>
-            </div>
-          </article>
-        ))}
-      </div>
-
-      {/* Admin Add/Edit Modal (ONLY accessible to Admin) */}
+      {/* Admin Add/Edit Modal */}
       {showModal && isAdmin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="media-modal-title"
+        >
           <div className="relative w-full max-w-md rounded-3xl border border-white bg-[#FFFAF2] p-6 shadow-2xl">
             <button
               type="button"
-              onClick={() => setShowModal(false)}
-              className="absolute right-5 top-5 rounded-full p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700 transition"
+              onClick={() => !isSubmitting && setShowModal(false)}
+              aria-label="Close modal"
+              className="absolute right-5 top-5 rounded-full p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700 transition cursor-pointer"
             >
               <X className="size-4" />
             </button>
 
-            <h3 className="text-lg font-bold text-[#161E2C]">
+            <h3 id="media-modal-title" className="text-lg font-bold text-[#161E2C]">
               {editingItem ? "Edit Media Link" : "Add New Media Link"}
             </h3>
             <p className="mt-1 text-xs text-[#6B7280]">
@@ -381,7 +425,7 @@ export function MediaPageClient() {
                         "rounded-xl py-2 text-xs font-bold capitalize transition cursor-pointer",
                         pasteType === t
                           ? "bg-[#161E2C] text-white"
-                          : "bg-white border border-[#E6E2D8] text-[#3C424C]"
+                          : "bg-white border border-[#E6E2D8] text-[#3C424C]",
                       )}
                     >
                       {t}
@@ -458,29 +502,121 @@ export function MediaPageClient() {
                 />
               </div>
 
+              {formError && (
+                <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
               {saveSuccess ? (
                 <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-100 p-2.5 text-xs font-bold text-emerald-800">
                   <Check className="size-4" />
-                  <span>{editingItem ? "Media item updated!" : "Media item added successfully!"}</span>
+                  <span>{editingItem ? "Media item updated!" : "Media item published!"}</span>
                 </div>
               ) : (
                 <div className="flex items-center justify-end gap-3 pt-2">
                   <button
                     type="button"
+                    disabled={isSubmitting}
                     onClick={() => setShowModal(false)}
-                    className="rounded-full px-4 py-2 text-xs font-semibold text-[#6B7280] hover:bg-slate-100 cursor-pointer"
+                    className="rounded-full px-4 py-2 text-xs font-semibold text-[#6B7280] hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="rounded-full bg-gradient-to-r from-[#E8962C] to-[#F3BE48] px-5 py-2 text-xs font-bold text-[#161E2C] shadow-sm hover:brightness-105 cursor-pointer"
+                    disabled={isSubmitting}
+                    className="rounded-full bg-gradient-to-r from-[#E8962C] to-[#F3BE48] px-5 py-2 text-xs font-bold text-[#161E2C] shadow-sm hover:brightness-105 disabled:opacity-60 cursor-pointer"
                   >
-                    {editingItem ? "Save Changes" : "Publish to Media Page"}
+                    {isSubmitting
+                      ? "Saving..."
+                      : editingItem
+                      ? "Save Changes"
+                      : "Publish to Media Page"}
                   </button>
                 </div>
               )}
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Permanent Delete Confirmation Modal (replaces native browser alert) */}
+      {deletingItem && isAdmin && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-media-title"
+        >
+          <div className="relative w-full max-w-md rounded-3xl border border-white bg-[#FFFAF2] p-6 shadow-2xl">
+            <button
+              type="button"
+              disabled={isDeleting}
+              onClick={() => {
+                setDeletingItem(null);
+                setDeleteError(null);
+              }}
+              aria-label="Close delete dialog"
+              className="absolute right-5 top-5 rounded-full p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700 transition disabled:opacity-50 cursor-pointer"
+            >
+              <X className="size-4" />
+            </button>
+
+            <div className="flex items-start gap-3.5">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-red-100 text-red-600">
+                <AlertTriangle className="size-5" />
+              </div>
+              <div className="min-w-0 pr-6">
+                <h3 id="delete-media-title" className="text-base font-bold text-[#161E2C]">
+                  Delete media card permanently?
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
+                  This will permanently remove it from the database for all visitors and cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-[#E6E2D8] bg-white p-3.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B7280]">
+                <span className="font-bold text-[#9A5508]">{deletingItem.badge}</span>
+                <span>{deletingItem.source}</span>
+              </div>
+              <p className="mt-1 text-xs font-bold text-[#161E2C] line-clamp-2">
+                {deletingItem.title}
+              </p>
+            </div>
+
+            {deleteError && (
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+
+            <div className="mt-5 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => {
+                  setDeletingItem(null);
+                  setDeleteError(null);
+                }}
+                className="rounded-full px-4 py-2 text-xs font-semibold text-[#6B7280] hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => void confirmDelete()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-60 transition cursor-pointer"
+              >
+                <Trash2 className="size-3.5" />
+                <span>{isDeleting ? "Deleting..." : "Delete Permanently"}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

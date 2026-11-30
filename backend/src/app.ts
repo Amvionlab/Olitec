@@ -5,6 +5,7 @@ import { registerErrorHandling } from "./middleware/error-handler.js";
 import { healthRoutes } from "./routes/health.routes.js";
 import { apiRoutes } from "./routes/index.js";
 import { migrateAuthTables } from "./db/migrate-auth.js";
+import { migrateMediaTables } from "./db/migrate-media.js";
 import multipart from "@fastify/multipart";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
@@ -12,10 +13,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 /** Builds the Fastify app without starting it, so tests can use app.inject(). */
 export async function buildApp(): Promise<FastifyInstance> {
-  // Ensure OTP and verification tables exist
-  await migrateAuthTables().catch((err) => {
-    console.error("Migration error:", err);
-  });
+  // Ensure OTP, verification, and media tables exist when using MySQL
+  if (env.dataSource === "database") {
+    await migrateAuthTables().catch((err) => {
+      console.error("Migration error:", err);
+    });
+    await migrateMediaTables().catch((err) => {
+      console.error("Media migration error:", err);
+    });
+  }
 
   const app = Fastify({
     logger: { level: env.logLevel },
