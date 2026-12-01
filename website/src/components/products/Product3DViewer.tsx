@@ -229,11 +229,11 @@ export function Product3DViewer({
 
     // 4. TrackballControls — unrestricted 360-degree spherical rotation (front/back + top-to-bottom)
     const controls = new TrackballControls(camera, renderer.domElement);
-    controls.rotateSpeed = 2.8;
-    controls.zoomSpeed = 1.0;
-    controls.panSpeed = 0.6;
+    controls.rotateSpeed = 1.15;
+    controls.zoomSpeed = 0.75;
+    controls.panSpeed = 0.5;
     controls.staticMoving = false;
-    controls.dynamicDampingFactor = 0.08;
+    controls.dynamicDampingFactor = 0.06;
     controls.minDistance = 0.75;
     controls.maxDistance = 6.0;
     controls.noZoom = simpleGifMode; // Disable zoom in card mode so page scrolls naturally
@@ -862,16 +862,19 @@ export function Product3DViewer({
 
     loadOrBuildModel();
 
-    // 7. Animation Loop
-    function animate() {
+    // 7. Animation Loop (frame-rate independent slow showcase spin + smooth damped controls)
+    let lastTime = performance.now();
+    function animate(now: number) {
       animFrameRef.current = requestAnimationFrame(animate);
+      const deltaSec = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
       if (autoRotateRef.current && modelGroupRef.current) {
-        modelGroupRef.current.rotation.y += simpleGifMode ? 0.01 : 0.008;
+        modelGroupRef.current.rotation.y += (simpleGifMode ? 0.24 : 0.16) * deltaSec;
       }
       controls.update();
       renderer.render(scene, camera);
     }
-    animate();
+    animFrameRef.current = requestAnimationFrame(animate);
 
     // 8. Resize Handler
     const handleResize = () => {
