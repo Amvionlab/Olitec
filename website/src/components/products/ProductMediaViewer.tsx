@@ -35,7 +35,7 @@ export function ProductMediaViewer({
   name,
   model,
   className,
-  viewerHeight = 450,
+  viewerHeight = 470,
 }: ProductMediaViewerProps) {
   const [viewMode, setViewMode] = useState<"photo" | "3d">("photo");
   const [batteryVariant, setBatteryVariant] = useState<"wall" | "stack">("wall");

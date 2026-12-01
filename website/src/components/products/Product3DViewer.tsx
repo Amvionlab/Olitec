@@ -71,22 +71,22 @@ export function Product3DViewer({
     (!batteryVariant &&
       /stack|5\.12r|rack|multi|bank/i.test(`${name} ${modelNumber || ""}`));
 
-  // Canonical camera angle for inverter vs battery (wall / stack)
+  // Canonical camera angle for inverter vs battery (wall / stack) — frames ~78-82% of stage height cleanly
   const initialCamPos = useRef<[number, number, number]>(
     isBatteryModel
       ? isStackVariant
-        ? [1.28, 0.48, 2.28]
-        : [1.18, 0.39, 2.18]
-      : [-1.34, 0.44, 2.38]
+        ? [1.08, 0.40, 1.92]
+        : [0.95, 0.32, 1.76]
+      : [-1.08, 0.34, 1.92]
   );
 
   // Sync camera position if variant changes
   useEffect(() => {
     const nextPos: [number, number, number] = isBatteryModel
       ? isStackVariant
-        ? [1.28, 0.48, 2.28]
-        : [1.18, 0.39, 2.18]
-      : [-1.34, 0.44, 2.38];
+        ? [1.08, 0.40, 1.92]
+        : [0.95, 0.32, 1.76]
+      : [-1.08, 0.34, 1.92];
     initialCamPos.current = nextPos;
     if (cameraRef.current && controlsRef.current) {
       cameraRef.current.up.set(0, 1, 0);
@@ -949,21 +949,7 @@ export function Product3DViewer({
     });
   }, [wireframe]);
 
-  // Controls actions & all-angles presets
-  const applyCameraAngle = useCallback(
-    (pos: [number, number, number], up: [number, number, number] = [0, 1, 0]) => {
-      if (!controlsRef.current || !cameraRef.current) return;
-      setAutoRotate(false);
-      autoRotateRef.current = false;
-      if (modelGroupRef.current) modelGroupRef.current.rotation.set(0, 0, 0);
-      cameraRef.current.up.set(...up);
-      cameraRef.current.position.set(...pos);
-      controlsRef.current.target.set(0, 0, 0);
-      controlsRef.current.update();
-    },
-    [],
-  );
-
+  // Controls actions
   const resetCamera = useCallback(() => {
     if (!controlsRef.current || !cameraRef.current) return;
     if (modelGroupRef.current) modelGroupRef.current.rotation.set(0, 0, 0);
@@ -1013,45 +999,37 @@ export function Product3DViewer({
       )}
       style={{ height: isFullscreen ? "100vh" : typeof height === "number" ? `${height}px` : height }}
     >
-      {/* Top Info & Hotspots Header Strip (kept cleanly outside the 3D canvas — never overlaps hardware) */}
-      {!simpleGifMode && (compactModelLabel || (showHotspots && hotspots.length > 0)) && (
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/75 px-3.5 py-2">
-          {compactModelLabel ? (
-            <div
-              title={modelNumber}
-              className="inline-flex max-w-[240px] items-center rounded-full border border-slate-200/80 bg-white px-3 py-1 shadow-2xs"
+      {/* Hotspots Header Strip (only shown when hotspots enabled, e.g. modal) */}
+      {!simpleGifMode && showHotspots && hotspots.length > 0 && (
+        <div className="shrink-0 flex flex-wrap items-center justify-end gap-1.5 border-b border-slate-100 bg-slate-50/75 px-3.5 py-2">
+          {hotspots.map((h) => (
+            <button
+              key={h.id}
+              type="button"
+              onClick={() => setActiveHotspot(activeHotspot?.id === h.id ? null : h)}
+              className={cn(
+                "text-xs font-semibold px-2.5 py-1 rounded-full transition-all flex items-center gap-1.5 border cursor-pointer",
+                activeHotspot?.id === h.id
+                  ? "brand-gradient border-transparent text-black font-bold shadow-xs"
+                  : "border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50",
+              )}
             >
-              <span className="truncate text-[11px] font-bold tracking-wide text-brand-600">{compactModelLabel}</span>
-            </div>
-          ) : (
-            <span />
-          )}
-
-          {showHotspots && hotspots.length > 0 && (
-            <div className="hidden sm:flex items-center gap-1.5">
-              {hotspots.map((h) => (
-                <button
-                  key={h.id}
-                  type="button"
-                  onClick={() => setActiveHotspot(activeHotspot?.id === h.id ? null : h)}
-                  className={cn(
-                    "text-xs font-semibold px-2.5 py-1 rounded-full transition-all flex items-center gap-1.5 border cursor-pointer",
-                    activeHotspot?.id === h.id
-                      ? "brand-gradient border-transparent text-black font-bold shadow-xs"
-                      : "border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50",
-                  )}
-                >
-                  <Info className="size-3 text-brand-600" />
-                  <span>{h.title}</span>
-                </button>
-              ))}
-            </div>
-          )}
+              <Info className="size-3 text-brand-600" />
+              <span>{h.title}</span>
+            </button>
+          ))}
         </div>
       )}
 
       {/* Dedicated Clean 3D Canvas Stage */}
-      <div ref={canvasWrapRef} className="relative flex-1 min-h-0 w-full">
+      <div
+        ref={canvasWrapRef}
+        className={cn(
+          "relative flex-1 min-h-0 w-full",
+          !simpleGifMode &&
+            "bg-[radial-gradient(ellipse_70%_60%_at_50%_45%,#FFFFFF_0%,#F1F4F8_65%,#E4E9F0_100%)]",
+        )}
+      >
         <canvas ref={canvasRef} className="block size-full cursor-grab active:cursor-grabbing outline-none" />
 
         {/* Fallback image if WebGL context is lost or blocked */}
@@ -1099,35 +1077,21 @@ export function Product3DViewer({
         )}
       </div>
 
-      {/* Bottom Docked Controls Bar - Below the 3D Stage so it never overlaps the model */}
+      {/* Single Clean Bottom Footer Bar - Below the 3D Stage */}
       {!simpleGifMode && (
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/90 px-3 py-2">
-          {/* Quick 360-degree Side / Top / Bottom Angle Presets */}
-          <div className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-slate-200/80 bg-white px-1.5 py-1 shadow-2xs">
-            {(
-              [
-                { label: "3D", pos: initialCamPos.current, up: [0, 1, 0] },
-                { label: "Front", pos: [0, 0, 2.55], up: [0, 1, 0] },
-                { label: "Back", pos: [0, 0, -2.55], up: [0, 1, 0] },
-                { label: "Left", pos: [-2.55, 0, 0], up: [0, 1, 0] },
-                { label: "Right", pos: [2.55, 0, 0], up: [0, 1, 0] },
-                { label: "Top", pos: [0, 2.55, 0], up: [0, 0, -1] },
-                { label: "Bottom", pos: [0, -2.55, 0], up: [0, 0, 1] },
-              ] as const
-            ).map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => applyCameraAngle([...preset.pos], [...preset.up])}
-                title={`View ${preset.label}`}
-                className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 hover:text-black transition-colors cursor-pointer"
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
+        <div className="shrink-0 flex items-center justify-between gap-3 border-t border-slate-100 bg-white px-3.5 py-2">
+          {compactModelLabel ? (
+            <div
+              title={modelNumber}
+              className="inline-flex min-w-0 max-w-[200px] items-center rounded-full border border-slate-200/80 bg-slate-50 px-3 py-1"
+            >
+              <span className="truncate text-[11px] font-bold tracking-wide text-brand-600">{compactModelLabel}</span>
+            </div>
+          ) : (
+            <span />
+          )}
 
-          <div className="ml-auto flex items-center gap-1 rounded-full border border-slate-200/80 bg-white p-1 shadow-2xs">
+          <div className="flex shrink-0 items-center gap-1 rounded-full border border-slate-200/80 bg-slate-50 p-1">
             {/* Auto Rotate Toggle */}
             <button
               type="button"
@@ -1135,7 +1099,7 @@ export function Product3DViewer({
               title={autoRotate ? "Pause auto-rotation" : "Start auto-rotation"}
               className={cn(
                 "flex size-8 items-center justify-center rounded-full transition-colors cursor-pointer",
-                autoRotate ? "bg-brand-50 text-brand-600" : "text-slate-700 hover:bg-slate-100",
+                autoRotate ? "bg-white text-brand-600 shadow-2xs" : "text-slate-700 hover:bg-white",
               )}
             >
               {autoRotate ? <Pause className="size-3.5" /> : <Play className="size-3.5 ml-0.5" />}
@@ -1146,7 +1110,7 @@ export function Product3DViewer({
               type="button"
               onClick={zoomIn}
               title="Zoom In"
-              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-white transition-colors cursor-pointer"
             >
               <ZoomIn className="size-3.5" />
             </button>
@@ -1156,7 +1120,7 @@ export function Product3DViewer({
               type="button"
               onClick={zoomOut}
               title="Zoom Out"
-              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-white transition-colors cursor-pointer"
             >
               <ZoomOut className="size-3.5" />
             </button>
@@ -1166,7 +1130,7 @@ export function Product3DViewer({
               type="button"
               onClick={resetCamera}
               title="Reset camera view"
-              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-white transition-colors cursor-pointer"
             >
               <RotateCcw className="size-3.5" />
             </button>
@@ -1178,7 +1142,7 @@ export function Product3DViewer({
               title={wireframe ? "Realistic Shading" : "Wireframe CAD Mode"}
               className={cn(
                 "flex size-8 items-center justify-center rounded-full transition-colors cursor-pointer",
-                wireframe ? "bg-brand-50 text-brand-600" : "text-slate-700 hover:bg-slate-100",
+                wireframe ? "bg-white text-brand-600 shadow-2xs" : "text-slate-700 hover:bg-white",
               )}
             >
               <Layers className="size-3.5" />
@@ -1191,7 +1155,7 @@ export function Product3DViewer({
               type="button"
               onClick={toggleFullscreen}
               title={isFullscreen ? "Exit Fullscreen" : "Fullscreen View"}
-              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-white transition-colors cursor-pointer"
             >
               {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
             </button>
