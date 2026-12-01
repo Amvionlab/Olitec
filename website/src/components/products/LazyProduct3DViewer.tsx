@@ -80,7 +80,7 @@ export function LazyProduct3DViewer({
       )}
       style={{ height: typeof height === "number" ? `${height}px` : height }}
     >
-      <div className={cn("size-full flex items-center justify-center", compactTrigger ? "p-1" : "p-4 sm:p-5")}>
+      <div className={cn("size-full flex items-center justify-center", compactTrigger ? "p-1.5" : "p-8 sm:p-10 lg:p-11")}>
         <div className="relative size-full">
           <Image
             src={posterSrc}

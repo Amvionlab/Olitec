@@ -50,6 +50,7 @@ export function Product3DViewer({
   simpleGifMode = false,
 }: Product3DViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const canvasWrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const controlsRef = useRef<TrackballControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -74,18 +75,18 @@ export function Product3DViewer({
   const initialCamPos = useRef<[number, number, number]>(
     isBatteryModel
       ? isStackVariant
-        ? [1.15, 0.45, 2.05]
-        : [1.05, 0.35, 1.95]
-      : [-1.22, 0.40, 2.15]
+        ? [1.28, 0.48, 2.28]
+        : [1.18, 0.39, 2.18]
+      : [-1.34, 0.44, 2.38]
   );
 
   // Sync camera position if variant changes
   useEffect(() => {
     const nextPos: [number, number, number] = isBatteryModel
       ? isStackVariant
-        ? [1.15, 0.45, 2.05]
-        : [1.05, 0.35, 1.95]
-      : [-1.22, 0.40, 2.15];
+        ? [1.28, 0.48, 2.28]
+        : [1.18, 0.39, 2.18]
+      : [-1.34, 0.44, 2.38];
     initialCamPos.current = nextPos;
     if (cameraRef.current && controlsRef.current) {
       cameraRef.current.up.set(0, 1, 0);
@@ -135,12 +136,14 @@ export function Product3DViewer({
 
   useEffect(() => {
     const container = containerRef.current;
+    const canvasWrap = canvasWrapRef.current;
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
 
+    const stageEl = canvasWrap || container;
     let isMounted = true;
-    let width = container.clientWidth || 600;
-    let h = typeof height === "number" ? height : container.clientHeight || 460;
+    let width = stageEl.clientWidth || container.clientWidth || 600;
+    let h = stageEl.clientHeight || (typeof height === "number" ? height : 400) || 400;
 
     // 1. Scene
     const scene = new THREE.Scene();
@@ -876,11 +879,11 @@ export function Product3DViewer({
     }
     animFrameRef.current = requestAnimationFrame(animate);
 
-    // 8. Resize Handler
+    // 8. Resize Handler (measures dedicated canvas stage, not outer frame with docked toolbars)
     const handleResize = () => {
-      if (!container || !renderer || !camera) return;
-      const nw = container.clientWidth;
-      const nh = container.clientHeight || (typeof height === "number" ? height : 420);
+      if (!stageEl || !renderer || !camera) return;
+      const nw = stageEl.clientWidth || container.clientWidth;
+      const nh = stageEl.clientHeight || (typeof height === "number" ? height : 380);
       if (nw === 0 || nh === 0) return;
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
@@ -893,7 +896,7 @@ export function Product3DViewer({
     const resizeObserver = new ResizeObserver(() => {
       handleResize();
     });
-    resizeObserver.observe(container);
+    resizeObserver.observe(stageEl);
 
     return () => {
       isMounted = false;
@@ -991,6 +994,12 @@ export function Product3DViewer({
     }
   };
 
+  const compactModelLabel = modelNumber
+    ? modelNumber.includes(",")
+      ? `${modelNumber.split(",")[0].trim()} Series`
+      : modelNumber
+    : null;
+
   return (
     <div
       ref={containerRef}
@@ -1004,76 +1013,106 @@ export function Product3DViewer({
       )}
       style={{ height: isFullscreen ? "100vh" : typeof height === "number" ? `${height}px` : height }}
     >
-      {/* 3D Canvas */}
-      <canvas ref={canvasRef} className="block size-full flex-1 cursor-grab active:cursor-grabbing outline-none" />
-
-      {/* Fallback image if WebGL context is lost or blocked */}
-      {webGlError && (
-        <div className="absolute inset-0 flex items-center justify-center p-6 bg-slate-50/50">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={
-              category.toLowerCase().includes("battery")
-                ? "/images/products/lfp-battery.svg"
-                : "/images/products/single-phase-inverter.svg"
-            }
-            alt={name}
-            className="max-h-[85%] max-w-[85%] object-contain drop-shadow-[0_16px_28px_rgba(0,0,0,0.14)]"
-          />
-        </div>
-      )}
-
-      {/* Loading overlay */}
-      {loading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/80 backdrop-blur-sm transition-opacity">
-          <div className="size-12 rounded-full border-4 border-brand-200 border-t-brand-500 animate-spin" />
-          <p className="mt-4 font-sans text-sm font-semibold text-slate-700">Loading 3D Hardware Model...</p>
-        </div>
-      )}
-
-      {/* Model chip - Hidden in simpleGifMode */}
-      {simpleGifMode || !modelNumber ? null : (
-        <div className="pointer-events-none absolute left-4 top-4 z-10 flex items-center gap-2">
-          <div className="glass-panel flex items-center gap-1.5 rounded-full px-3 py-1.5 shadow-sm">
-            <span className="text-xs font-semibold text-brand-600">{modelNumber}</span>
-          </div>
-        </div>
-      )}
-
-      {/* Interactive Hotspot Tooltip */}
-      {!simpleGifMode && activeHotspot && (
-        <div className="absolute bottom-16 left-4 right-4 sm:left-6 sm:right-auto sm:max-w-xs z-20 animate-fade-in rounded-[18px] border border-[#e6e6e6] bg-white/95 p-4 shadow-xl backdrop-blur-md">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-brand-500 shrink-0" />
-              <p className="text-sm font-bold text-black">{activeHotspot.title}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveHotspot(null)}
-              className="text-xs font-bold text-muted hover:text-black"
+      {/* Top Info & Hotspots Header Strip (kept cleanly outside the 3D canvas — never overlaps hardware) */}
+      {!simpleGifMode && (compactModelLabel || (showHotspots && hotspots.length > 0)) && (
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/75 px-3.5 py-2">
+          {compactModelLabel ? (
+            <div
+              title={modelNumber}
+              className="inline-flex max-w-[240px] items-center rounded-full border border-slate-200/80 bg-white px-3 py-1 shadow-2xs"
             >
-              ✕
-            </button>
-          </div>
-          <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{activeHotspot.desc}</p>
+              <span className="truncate text-[11px] font-bold tracking-wide text-brand-600">{compactModelLabel}</span>
+            </div>
+          ) : (
+            <span />
+          )}
+
+          {showHotspots && hotspots.length > 0 && (
+            <div className="hidden sm:flex items-center gap-1.5">
+              {hotspots.map((h) => (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() => setActiveHotspot(activeHotspot?.id === h.id ? null : h)}
+                  className={cn(
+                    "text-xs font-semibold px-2.5 py-1 rounded-full transition-all flex items-center gap-1.5 border cursor-pointer",
+                    activeHotspot?.id === h.id
+                      ? "brand-gradient border-transparent text-black font-bold shadow-xs"
+                      : "border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50",
+                  )}
+                >
+                  <Info className="size-3 text-brand-600" />
+                  <span>{h.title}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Floating Toolbar Controls - Hidden in simpleGifMode */}
+      {/* Dedicated Clean 3D Canvas Stage */}
+      <div ref={canvasWrapRef} className="relative flex-1 min-h-0 w-full">
+        <canvas ref={canvasRef} className="block size-full cursor-grab active:cursor-grabbing outline-none" />
+
+        {/* Fallback image if WebGL context is lost or blocked */}
+        {webGlError && (
+          <div className="absolute inset-0 flex items-center justify-center p-8 bg-slate-50/50">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={
+                category.toLowerCase().includes("battery")
+                  ? "/images/products/lfp-battery.svg"
+                  : "/images/products/single-phase-inverter.svg"
+              }
+              alt={name}
+              className="max-h-[82%] max-w-[82%] object-contain drop-shadow-[0_16px_28px_rgba(0,0,0,0.14)]"
+            />
+          </div>
+        )}
+
+        {/* Loading overlay */}
+        {loading && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/80 backdrop-blur-sm transition-opacity">
+            <div className="size-12 rounded-full border-4 border-brand-200 border-t-brand-500 animate-spin" />
+            <p className="mt-4 font-sans text-sm font-semibold text-slate-700">Loading 3D Hardware Model...</p>
+          </div>
+        )}
+
+        {/* Interactive Hotspot Tooltip */}
+        {!simpleGifMode && activeHotspot && (
+          <div className="absolute bottom-3 left-3 right-3 sm:left-4 sm:right-auto sm:max-w-xs z-20 animate-fade-in rounded-[16px] border border-[#e6e6e6] bg-white/95 p-3.5 shadow-xl backdrop-blur-md">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="size-4 text-brand-500 shrink-0" />
+                <p className="text-sm font-bold text-black">{activeHotspot.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveHotspot(null)}
+                className="text-xs font-bold text-muted hover:text-black"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{activeHotspot.desc}</p>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Docked Controls Bar - Below the 3D Stage so it never overlaps the model */}
       {!simpleGifMode && (
-        <div className="pointer-events-none absolute inset-x-3 sm:inset-x-4 bottom-3 sm:bottom-4 z-10 flex flex-wrap items-center justify-between gap-2">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/90 px-3 py-2">
           {/* Quick 360-degree Side / Top / Bottom Angle Presets */}
-          <div className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-white/80 bg-white/90 px-2 py-1 shadow-[0_8px_24px_rgb(0_0_0/0.08)] backdrop-blur-md">
+          <div className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-slate-200/80 bg-white px-1.5 py-1 shadow-2xs">
             {(
               [
                 { label: "3D", pos: initialCamPos.current, up: [0, 1, 0] },
-                { label: "Front", pos: [0, 0, 2.35], up: [0, 1, 0] },
-                { label: "Back", pos: [0, 0, -2.35], up: [0, 1, 0] },
-                { label: "Left", pos: [-2.35, 0, 0], up: [0, 1, 0] },
-                { label: "Right", pos: [2.35, 0, 0], up: [0, 1, 0] },
-                { label: "Top", pos: [0, 2.35, 0], up: [0, 0, -1] },
-                { label: "Bottom", pos: [0, -2.35, 0], up: [0, 0, 1] },
+                { label: "Front", pos: [0, 0, 2.55], up: [0, 1, 0] },
+                { label: "Back", pos: [0, 0, -2.55], up: [0, 1, 0] },
+                { label: "Left", pos: [-2.55, 0, 0], up: [0, 1, 0] },
+                { label: "Right", pos: [2.55, 0, 0], up: [0, 1, 0] },
+                { label: "Top", pos: [0, 2.55, 0], up: [0, 0, -1] },
+                { label: "Bottom", pos: [0, -2.55, 0], up: [0, 0, 1] },
               ] as const
             ).map((preset) => (
               <button
@@ -1088,95 +1127,75 @@ export function Product3DViewer({
             ))}
           </div>
 
-          <div className="pointer-events-auto ml-auto flex items-center gap-1 rounded-full border border-white/80 bg-white/90 p-1.5 shadow-[0_8px_24px_rgb(0_0_0/0.08)] backdrop-blur-md">
-          {/* Auto Rotate Toggle */}
-          <button
-            type="button"
-            onClick={() => setAutoRotate((prev) => !prev)}
-            title={autoRotate ? "Pause auto-rotation" : "Start auto-rotation"}
-            className={cn(
-              "flex size-9 items-center justify-center rounded-full transition-colors",
-              autoRotate ? "bg-brand-50 text-brand-600" : "text-slate-700 hover:bg-slate-100",
-            )}
-          >
-            {autoRotate ? <Pause className="size-4" /> : <Play className="size-4 ml-0.5" />}
-          </button>
-
-          {/* Zoom In */}
-          <button
-            type="button"
-            onClick={zoomIn}
-            title="Zoom In"
-            className="flex size-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            <ZoomIn className="size-4" />
-          </button>
-
-          {/* Zoom Out */}
-          <button
-            type="button"
-            onClick={zoomOut}
-            title="Zoom Out"
-            className="flex size-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            <ZoomOut className="size-4" />
-          </button>
-
-          {/* Reset Camera */}
-          <button
-            type="button"
-            onClick={resetCamera}
-            title="Reset camera view"
-            className="flex size-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            <RotateCcw className="size-4" />
-          </button>
-
-          {/* Wireframe toggle */}
-          <button
-            type="button"
-            onClick={() => setWireframe((prev) => !prev)}
-            title={wireframe ? "Realistic Shading" : "Wireframe CAD Mode"}
-            className={cn(
-              "flex size-9 items-center justify-center rounded-full transition-colors",
-              wireframe ? "bg-brand-50 text-brand-600" : "text-slate-700 hover:bg-slate-100",
-            )}
-          >
-            <Layers className="size-4" />
-          </button>
-
-          <div className="h-4 w-px bg-slate-200" />
-
-          {/* Fullscreen Toggle */}
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            title={isFullscreen ? "Exit Fullscreen" : "Fullscreen View"}
-            className="flex size-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            {isFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-          </button>
-        </div>
-        </div>
-      )}
-
-      {/* Hotspots Quick Switcher Buttons */}
-      {!simpleGifMode && showHotspots && (
-        <div className="absolute top-4 right-4 z-10 hidden sm:flex items-center gap-1.5">
-          {hotspots.map((h) => (
+          <div className="ml-auto flex items-center gap-1 rounded-full border border-slate-200/80 bg-white p-1 shadow-2xs">
+            {/* Auto Rotate Toggle */}
             <button
-              key={h.id}
               type="button"
-              onClick={() => setActiveHotspot(activeHotspot?.id === h.id ? null : h)}
+              onClick={() => setAutoRotate((prev) => !prev)}
+              title={autoRotate ? "Pause auto-rotation" : "Start auto-rotation"}
               className={cn(
-                "glass-panel text-xs font-semibold px-3 py-1.5 rounded-full transition-all flex items-center gap-1.5 shadow-sm",
-                activeHotspot?.id === h.id ? "brand-gradient text-black font-bold shadow-md" : "text-slate-700 hover:bg-white",
+                "flex size-8 items-center justify-center rounded-full transition-colors cursor-pointer",
+                autoRotate ? "bg-brand-50 text-brand-600" : "text-slate-700 hover:bg-slate-100",
               )}
             >
-              <Info className="size-3 text-brand-600" />
-              <span>{h.title}</span>
+              {autoRotate ? <Pause className="size-3.5" /> : <Play className="size-3.5 ml-0.5" />}
             </button>
-          ))}
+
+            {/* Zoom In */}
+            <button
+              type="button"
+              onClick={zoomIn}
+              title="Zoom In"
+              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <ZoomIn className="size-3.5" />
+            </button>
+
+            {/* Zoom Out */}
+            <button
+              type="button"
+              onClick={zoomOut}
+              title="Zoom Out"
+              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <ZoomOut className="size-3.5" />
+            </button>
+
+            {/* Reset Camera */}
+            <button
+              type="button"
+              onClick={resetCamera}
+              title="Reset camera view"
+              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
+
+            {/* Wireframe toggle */}
+            <button
+              type="button"
+              onClick={() => setWireframe((prev) => !prev)}
+              title={wireframe ? "Realistic Shading" : "Wireframe CAD Mode"}
+              className={cn(
+                "flex size-8 items-center justify-center rounded-full transition-colors cursor-pointer",
+                wireframe ? "bg-brand-50 text-brand-600" : "text-slate-700 hover:bg-slate-100",
+              )}
+            >
+              <Layers className="size-3.5" />
+            </button>
+
+            <div className="h-4 w-px bg-slate-200" />
+
+            {/* Fullscreen Toggle */}
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? "Exit Fullscreen" : "Fullscreen View"}
+              className="flex size-8 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            </button>
+          </div>
         </div>
       )}
     </div>
