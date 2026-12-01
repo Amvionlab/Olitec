@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { TrackballControls } from "three/examples/jsm/controls/TrackballControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
   RotateCcw,
@@ -51,10 +51,11 @@ export function Product3DViewer({
 }: Product3DViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const controlsRef = useRef<OrbitControls | null>(null);
+  const controlsRef = useRef<TrackballControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const modelGroupRef = useRef<THREE.Group | null>(null);
   const animFrameRef = useRef<number | null>(null);
+  const autoRotateRef = useRef<boolean>(autoRotateInit);
 
   const catLower = category.toLowerCase();
   const isBatteryModel =
@@ -87,7 +88,9 @@ export function Product3DViewer({
       : [-1.22, 0.40, 2.15];
     initialCamPos.current = nextPos;
     if (cameraRef.current && controlsRef.current) {
+      cameraRef.current.up.set(0, 1, 0);
       cameraRef.current.position.set(...nextPos);
+      if (modelGroupRef.current) modelGroupRef.current.rotation.set(0, 0, 0);
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();
     }
@@ -214,28 +217,30 @@ export function Product3DViewer({
     addSoftbox(0xfffaf0, 4.4, [5, 7, 0.4], [6.5, 3.2, 5.5]);
     // Left cool reflector strip (illuminates rear aluminum heatsink & mounting brackets cleanly)
     addSoftbox(0xe2edff, 4.2, [5.5, 7, 0.4], [-7.2, 2.8, 3.2]);
-    // Rear side strip so aluminum cooling fins catch silver metallic gradients
-    addSoftbox(0xf1f5f9, 3.2, [6, 5, 0.4], [-4.5, 4.5, -6.5]);
-    // Lower studio bounce card
-    addSoftbox(0xdbe2ec, 2.0, [12, 0.4, 10], [0, -6.5, 1]);
+    // Rear side strips so aluminum cooling fins & back flanges catch bright silver metallic gradients
+    addSoftbox(0xf1f5f9, 3.6, [6, 5, 0.4], [-4.5, 4.5, -6.5]);
+    addSoftbox(0xf8fafc, 3.6, [6, 5, 0.4], [5.5, 2.5, -6.5]);
+    // Lower studio bounce card so underside ports, feet & connectors stay well illuminated
+    addSoftbox(0xdbe2ec, 3.0, [12, 0.4, 10], [0, -6.5, 0.5]);
 
     const envRenderTarget = pmremGenerator.fromScene(envScene, 0.025);
     scene.environment = envRenderTarget.texture;
     scene.environmentIntensity = 0.88;
 
-    // 4. OrbitControls
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.minDistance = 0.8;
+    // 4. TrackballControls — unrestricted 360-degree spherical rotation (front/back + top-to-bottom)
+    const controls = new TrackballControls(camera, renderer.domElement);
+    controls.rotateSpeed = 2.8;
+    controls.zoomSpeed = 1.0;
+    controls.panSpeed = 0.6;
+    controls.staticMoving = false;
+    controls.dynamicDampingFactor = 0.08;
+    controls.minDistance = 0.75;
     controls.maxDistance = 6.0;
-    controls.minPolarAngle = Math.PI * 0.1;
-    controls.maxPolarAngle = Math.PI * 0.9;
-    controls.autoRotate = autoRotate;
-    controls.autoRotateSpeed = simpleGifMode ? 1.8 : 1.5;
-    controls.enableZoom = !simpleGifMode; // Disable zoom in card mode so page scrolls naturally
-    controls.enablePan = !simpleGifMode;
-    controls.enableRotate = true;
+    controls.noZoom = simpleGifMode; // Disable zoom in card mode so page scrolls naturally
+    controls.noPan = simpleGifMode;
+    controls.noRotate = false;
+    controls.target.set(0, 0, 0);
+    controls.update();
     controlsRef.current = controls;
 
     // Hide helper banner once user drags
@@ -244,10 +249,10 @@ export function Product3DViewer({
     });
 
     // 5. Studio Lighting (Crisp key/fill/rim + biased shadow map with zero diagonal shadow acne)
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x64748b, 0.45);
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x94a3b8, 0.52);
     scene.add(hemiLight);
 
     const dirLight1 = new THREE.DirectionalLight(0xfffaf2, 1.75);
@@ -264,10 +269,15 @@ export function Product3DViewer({
     keyCamLight.position.set(-3.8, 2.6, 2.2);
     scene.add(keyCamLight);
 
-    // Bottom bounce light so feet & bottom connectors are well lit
-    const bottomLight = new THREE.DirectionalLight(0xdbe2ec, 0.48);
-    bottomLight.position.set(0, -3.2, 1.4);
+    // Bottom bounce light so feet & bottom connectors are well lit from underneath
+    const bottomLight = new THREE.DirectionalLight(0xe2e8f0, 0.85);
+    bottomLight.position.set(0, -3.5, 0.5);
     scene.add(bottomLight);
+
+    // Rear cool fill so back heatsink, brackets & vents are bright when orbited 180 deg
+    const rearFillLight = new THREE.DirectionalLight(0xf1f5f9, 0.8);
+    rearFillLight.position.set(2.6, 1.4, -3.8);
+    scene.add(rearFillLight);
 
     // Warm rim light catching back metallic flanges & fins
     const rimLight = new THREE.DirectionalLight(0xf99f1e, 0.95);
@@ -855,6 +865,9 @@ export function Product3DViewer({
     // 7. Animation Loop
     function animate() {
       animFrameRef.current = requestAnimationFrame(animate);
+      if (autoRotateRef.current && modelGroupRef.current) {
+        modelGroupRef.current.rotation.y += simpleGifMode ? 0.01 : 0.008;
+      }
       controls.update();
       renderer.render(scene, camera);
     }
@@ -869,6 +882,7 @@ export function Product3DViewer({
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh, false);
+      controls.handleResize();
     };
 
     window.addEventListener("resize", handleResize);
@@ -910,11 +924,9 @@ export function Product3DViewer({
 }
     };
 }, [category, name, modelNumber, height, simpleGifMode, isBatteryModel, isStackVariant]);
-  // Sync controls autoRotate state
+  // Sync autoRotate ref for TrackballControls animation loop
   useEffect(() => {
-    if (controlsRef.current) {
-      controlsRef.current.autoRotate = autoRotate;
-    }
+    autoRotateRef.current = autoRotate;
   }, [autoRotate]);
 
   // Wireframe toggle
@@ -931,9 +943,25 @@ export function Product3DViewer({
     });
   }, [wireframe]);
 
-  // Controls actions
+  // Controls actions & all-angles presets
+  const applyCameraAngle = useCallback(
+    (pos: [number, number, number], up: [number, number, number] = [0, 1, 0]) => {
+      if (!controlsRef.current || !cameraRef.current) return;
+      setAutoRotate(false);
+      autoRotateRef.current = false;
+      if (modelGroupRef.current) modelGroupRef.current.rotation.set(0, 0, 0);
+      cameraRef.current.up.set(...up);
+      cameraRef.current.position.set(...pos);
+      controlsRef.current.target.set(0, 0, 0);
+      controlsRef.current.update();
+    },
+    [],
+  );
+
   const resetCamera = useCallback(() => {
     if (!controlsRef.current || !cameraRef.current) return;
+    if (modelGroupRef.current) modelGroupRef.current.rotation.set(0, 0, 0);
+    cameraRef.current.up.set(0, 1, 0);
     cameraRef.current.position.set(...initialCamPos.current);
     controlsRef.current.target.set(0, 0, 0);
     controlsRef.current.update();
@@ -1031,7 +1059,33 @@ export function Product3DViewer({
 
       {/* Floating Toolbar Controls - Hidden in simpleGifMode */}
       {!simpleGifMode && (
-        <div className="absolute bottom-4 right-4 z-10 flex items-center gap-1.5 rounded-full border border-white/80 bg-white/90 p-1.5 shadow-[0_8px_24px_rgb(0_0_0/0.08)] backdrop-blur-md">
+        <div className="pointer-events-none absolute inset-x-3 sm:inset-x-4 bottom-3 sm:bottom-4 z-10 flex flex-wrap items-center justify-between gap-2">
+          {/* Quick 360-degree Side / Top / Bottom Angle Presets */}
+          <div className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-white/80 bg-white/90 px-2 py-1 shadow-[0_8px_24px_rgb(0_0_0/0.08)] backdrop-blur-md">
+            {(
+              [
+                { label: "3D", pos: initialCamPos.current, up: [0, 1, 0] },
+                { label: "Front", pos: [0, 0, 2.35], up: [0, 1, 0] },
+                { label: "Back", pos: [0, 0, -2.35], up: [0, 1, 0] },
+                { label: "Left", pos: [-2.35, 0, 0], up: [0, 1, 0] },
+                { label: "Right", pos: [2.35, 0, 0], up: [0, 1, 0] },
+                { label: "Top", pos: [0, 2.35, 0], up: [0, 0, -1] },
+                { label: "Bottom", pos: [0, -2.35, 0], up: [0, 0, 1] },
+              ] as const
+            ).map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => applyCameraAngle([...preset.pos], [...preset.up])}
+                title={`View ${preset.label}`}
+                className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 hover:text-black transition-colors cursor-pointer"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="pointer-events-auto ml-auto flex items-center gap-1 rounded-full border border-white/80 bg-white/90 p-1.5 shadow-[0_8px_24px_rgb(0_0_0/0.08)] backdrop-blur-md">
           {/* Auto Rotate Toggle */}
           <button
             type="button"
@@ -1099,6 +1153,7 @@ export function Product3DViewer({
           >
             {isFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
           </button>
+        </div>
         </div>
       )}
 

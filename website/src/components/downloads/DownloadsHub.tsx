@@ -87,6 +87,11 @@ export function DownloadsHub() {
   const showInverters = filteredDocs.some((d) => d.id === "inverters");
   const showBattery = filteredDocs.some((d) => d.id === "battery");
 
+  const totalCount = DOCUMENTS.length;
+  const invertersCount = DOCUMENTS.filter((d) => d.category === "inverters").length;
+  const batteryCount = DOCUMENTS.filter((d) => d.category === "battery").length;
+  const brochuresCount = DOCUMENTS.filter((d) => d.category === "brochures").length;
+
   const inverterDoc = DOCUMENTS.find((d) => d.id === "inverters")!;
   const batteryDoc = DOCUMENTS.find((d) => d.id === "battery")!;
   const brochureDoc = DOCUMENTS.find((d) => d.id === "brochure")!;
@@ -118,7 +123,7 @@ export function DownloadsHub() {
             )}
           >
             <span>All</span>
-            <span className={cn("text-xs", filter === "all" ? "text-slate-300" : "text-slate-400")}>5</span>
+            <span className={cn("text-xs", filter === "all" ? "text-slate-300" : "text-slate-400")}>{totalCount}</span>
           </button>
 
           <button
@@ -132,7 +137,7 @@ export function DownloadsHub() {
             )}
           >
             <span>Hybrid inverters</span>
-            <span className={cn("text-xs", filter === "inverters" ? "text-slate-300" : "text-slate-400")}>2</span>
+            <span className={cn("text-xs", filter === "inverters" ? "text-slate-300" : "text-slate-400")}>{invertersCount}</span>
           </button>
 
           <button
@@ -146,7 +151,7 @@ export function DownloadsHub() {
             )}
           >
             <span>LFP battery</span>
-            <span className={cn("text-xs", filter === "battery" ? "text-slate-300" : "text-slate-400")}>2</span>
+            <span className={cn("text-xs", filter === "battery" ? "text-slate-300" : "text-slate-400")}>{batteryCount}</span>
           </button>
 
           <button
@@ -160,7 +165,7 @@ export function DownloadsHub() {
             )}
           >
             <span>Brochures</span>
-            <span className={cn("text-xs", filter === "brochures" ? "text-slate-300" : "text-slate-400")}>1</span>
+            <span className={cn("text-xs", filter === "brochures" ? "text-slate-300" : "text-slate-400")}>{brochuresCount}</span>
           </button>
         </div>
 
