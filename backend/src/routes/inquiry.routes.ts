@@ -15,6 +15,7 @@ export const adminInquiryRoutes: FastifyPluginAsync = async (app) => {
   app.get("/inquiries", inquiryController.list);
   app.get("/inquiries/stats", inquiryController.stats);
   app.get("/inquiries/:id", inquiryController.getOne);
+  app.get("/inquiries/:id/file", inquiryController.downloadFile);
   app.patch("/inquiries/:id", inquiryController.update);
   app.post(
   "/inquiries/:id/assign-engineer",

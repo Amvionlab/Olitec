@@ -34,8 +34,8 @@ export function HomeProductCard({ item, index }: HomeProductCardProps) {
     : item.eyebrow.toUpperCase();
 
   return (
-    <li className="w-full max-w-[382px]">
-      <ScrollReveal delay={index * 140}>
+    <li className="flex w-full max-w-[382px]">
+      <ScrollReveal delay={index * 140} className="flex w-full">
         <div className="group flex h-full w-full flex-col overflow-hidden rounded-[28px] border border-[#e6e2d8] bg-white p-6 shadow-xs transition-all duration-300 ease-out hover:-translate-y-2 hover:border-[#E8962C] hover:shadow-xl hover:shadow-[#E8962C]/10">
           {/* Eyebrow Heading above product box */}
           <p

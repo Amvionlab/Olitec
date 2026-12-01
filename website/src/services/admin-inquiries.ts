@@ -91,6 +91,28 @@ export async function getInquiryStats(): Promise<InquiryStats> {
   return data.data;
 }
 
+/** Downloads the file attached to an enquiry (résumé or photo) and saves it in the browser. */
+export async function downloadInquiryFile(id: number, fallbackName: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/admin/inquiries/${id}/file`, {
+    headers: getAuthHeaders(),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error?.message || "Could not download the attachment.");
+  }
+  const disposition = res.headers.get("content-disposition") || "";
+  const name = /filename="([^"]+)"/.exec(disposition)?.[1] || fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function getInquiryById(id: number): Promise<InquiryItem> {
   const res = await fetch(`${API_BASE_URL}/admin/inquiries/${id}`, {
     headers: getAuthHeaders(),

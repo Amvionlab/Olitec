@@ -89,7 +89,7 @@ export function WarrantyStatusExplorer() {
           Check your hardware warranty status
         </h2>
         <p className="mt-2 text-slate-600 text-sm sm:text-base leading-relaxed">
-          Verify active manufacturer coverage, review warranty terms, and instantly download your official digital warranty certificate.
+          Enter the serial number from your product label to check its warranty coverage.
         </p>
       </div>
 
@@ -251,7 +251,7 @@ export function WarrantyStatusExplorer() {
                   <div className="flex justify-between py-1 border-b border-slate-100">
                     <span className="text-slate-500">Warranty Valid Until:</span>
                     <span className="font-bold text-emerald-700">
-                      {found.validUntil ? formatDate(found.validUntil) : "Active (5-Year Cycle)"}
+                      {found.validUntil ? formatDate(found.validUntil) : "Active"}
                     </span>
                   </div>
                 </div>
@@ -288,35 +288,6 @@ export function WarrantyStatusExplorer() {
             </div>
           )}
 
-          {/* Initial Info Guidance (shown when no serial searched yet) */}
-          {!found && (
-            <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 space-y-6">
-              <h3 className="text-lg font-bold text-[#161E2C] flex items-center gap-2">
-                <ShieldCheck className="size-5 text-[#D45C0A]" />
-                <span>What is covered under your Olitec Warranty?</span>
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                <div className="rounded-2xl bg-slate-50 p-4 border border-slate-100">
-                  <div className="font-bold text-slate-900 text-sm mb-1">10-Year Inverter</div>
-                  <p className="text-slate-600 leading-relaxed">
-                    Full replacement coverage on power IGBT modules, DSP motherboard, and MPPT tracker circuits.
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-slate-50 p-4 border border-slate-100">
-                  <div className="font-bold text-slate-900 text-sm mb-1">5-Year LFP Storage</div>
-                  <p className="text-slate-600 leading-relaxed">
-                    Grade-A LiFePO4 cells with smart active cell balancing BMS and capacity retention guarantee.
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-slate-50 p-4 border border-slate-100">
-                  <div className="font-bold text-slate-900 text-sm mb-1">On-Site Dispatch</div>
-                  <p className="text-slate-600 leading-relaxed">
-                    Certified technician on-site visits within 24 to 48 hours for verified active warranty units.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Aside Column (4 cols): Need Help & Register Cards */}
@@ -361,7 +332,7 @@ export function WarrantyStatusExplorer() {
               </li>
               <li className="flex items-start gap-2">
                 <span className="size-1.5 rounded-full bg-[#D45C0A] mt-1.5 shrink-0" />
-                <span><strong>Invoice:</strong> Itemized invoice provided by your authorized dealer.</span>
+                <span><strong>Invoice:</strong> Itemized invoice from the partner you bought from.</span>
               </li>
             </ul>
           </div>

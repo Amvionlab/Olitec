@@ -102,7 +102,7 @@ function validate(values: Values, files: Files, today: string): Errors {
         : values.purchaseDate && values.installationDate < values.purchaseDate
           ? "Installation date cannot be before the purchase date."
           : undefined,
-    dealerName: validateRequired(values.dealerName, "Dealer / distributor name"),
+    dealerName: validateRequired(values.dealerName, "Purchased from"),
     dealerContact: dealerDigits && (dealerDigits.length < 8 || dealerDigits.length > 15) ? "Enter a valid contact number." : undefined,
     invoice: validateDocument(files.invoice, "Purchase invoice"),
     installationDocument: validateDocument(files.installationDocument, "Installation document"),
@@ -169,7 +169,7 @@ const steps = [
   {
     number: 3,
     title: "Purchase Details",
-    description: "Purchase and dealer information",
+    description: "Purchase and seller information",
   },
   {
     number: 4,
@@ -757,11 +757,11 @@ onBlur={handleSerialValidation}            />
               onChange={(e) => update("installationDate", e.target.value)}
             />
           </Field>
-          <Field id="dealerName" label="Dealer / Distributor Name" required error={errors.dealerName}>
-            <input {...inputProps("dealerName")} type="text" placeholder="Enter dealer name" onChange={(e) => update("dealerName", e.target.value)} />
+          <Field id="dealerName" label="Purchased From (Distributor or Partner)" required error={errors.dealerName}>
+            <input {...inputProps("dealerName")} type="text" placeholder="Enter the seller's name" onChange={(e) => update("dealerName", e.target.value)} />
           </Field>
-          <Field id="dealerContact" label="Dealer Contact Number" error={errors.dealerContact}>
-            <input {...inputProps("dealerContact")} type="tel" placeholder="Enter dealer contact" onChange={(e) => update("dealerContact", e.target.value)} />
+          <Field id="dealerContact" label="Seller Contact Number" error={errors.dealerContact}>
+            <input {...inputProps("dealerContact")} type="tel" placeholder="Enter the seller's contact number" onChange={(e) => update("dealerContact", e.target.value)} />
           </Field>
         </div>
       </section>)}

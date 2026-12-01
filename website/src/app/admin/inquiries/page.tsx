@@ -29,6 +29,7 @@ import {
   updateInquiryStatus,
   deleteInquiryRecord,
   assignEngineerToInquiry,
+  downloadInquiryFile,
   type InquiryItem,
   type InquiryStats,
 } from "@/services/admin-inquiries";
@@ -641,7 +642,25 @@ const handleSaveNotes = async () => {
                   </h4>
                   <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs">
                     <FileText size={18} className="text-brand-500" />
-                    <span className="font-semibold text-slate-800">{selectedInquiry.file_url}</span>
+                    <span className="min-w-0 flex-1 truncate font-semibold text-slate-800">
+                      {selectedInquiry.details?.attachmentName || selectedInquiry.file_url}
+                    </span>
+                    {selectedInquiry.file_url.startsWith("enquiries/") ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadInquiryFile(
+                            selectedInquiry.id,
+                            selectedInquiry.details?.attachmentName || selectedInquiry.reference_no,
+                          ).catch((err) => alert(err?.message || "Could not download the attachment."))
+                        }
+                        className="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-700"
+                      >
+                        Download
+                      </button>
+                    ) : (
+                      <span className="shrink-0 text-[11px] text-slate-500">File name only (sent before uploads were enabled)</span>
+                    )}
                   </div>
                 </div>
               )}

@@ -4,13 +4,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import {
   ShieldCheck,
-  CheckCircle2,
   Phone,
   FileText,
   HelpCircle,
   Zap,
   Battery,
-  Award,
   ArrowRight,
 } from "lucide-react";
 import { WarrantyRegistrationForm } from "@/components/warranties/WarrantyRegistrationForm";
@@ -29,7 +27,7 @@ export function WarrantyRegisterExplorer() {
           Register your Olitec product warranty
         </h2>
         <p className="mt-2 text-slate-600 text-sm sm:text-base leading-relaxed">
-          Activate certified coverage for your hybrid inverter or energy storage system. Enjoy instant serial verification, digital certificate generation, and priority technical support.
+          Register your Olitec hybrid inverter or battery to activate its warranty.
         </p>
       </div>
 
@@ -52,7 +50,7 @@ export function WarrantyRegisterExplorer() {
             </div>
             <h3 className="text-base font-bold text-slate-900">Already Registered?</h3>
             <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-              If your dealer registered your unit at delivery, verify your coverage or download your warranty certificate.
+              If your unit was registered at delivery, verify your coverage or download your warranty certificate.
             </p>
             <div className="mt-4">
               <Link
@@ -72,7 +70,7 @@ export function WarrantyRegisterExplorer() {
               <span>Where to find your serial number?</span>
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed mb-3">
-              Check the silver product rating label or dealer invoice:
+              Check the silver product rating label or your purchase invoice:
             </p>
             <ul className="space-y-2.5 text-xs text-slate-700">
               <li className="flex items-start gap-2.5">
@@ -92,32 +90,6 @@ export function WarrantyRegisterExplorer() {
                   3
                 </span>
                 <span><strong>Invoice:</strong> Serial code printed under the product line item.</span>
-              </li>
-            </ul>
-          </div>
-
-          {/* Registration Benefits Card */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 mb-3">
-              <Award className="size-4 text-emerald-600" />
-              <span>Owner Benefits</span>
-            </h3>
-            <ul className="space-y-2.5 text-xs text-slate-600">
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="size-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Instant tamper-proof digital PDF warranty certificate</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="size-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Sub-10ms UPS component swap and priority claim handling</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="size-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Automated firmware upgrade notifications and health alerts</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="size-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Direct tracking in the Olitec Customer Portal</span>
               </li>
             </ul>
           </div>

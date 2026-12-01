@@ -11,6 +11,25 @@ import {
 } from "../services/inquiry.service.js";
 import { getSmtpSettings, updateSmtpSettings, sendTestEmail } from "../services/mail.service.js";
 import { ok, fail } from "../utils/api-response.js";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import path from "node:path";
+import { decodeUpload, removeUpload, storeUpload, uploadsDir, type UploadBody } from "../utils/uploads.js";
+import { BusinessRuleError } from "../utils/errors.js";
+
+/** Attachment rules per enquiry kind: careers take a résumé, service requests a photo. */
+const ATTACHMENT_RULES: Partial<Record<InquiryKind, { label: string; types: string[]; maxBytes: number }>> = {
+  career: {
+    label: "Resume",
+    types: [
+      "application/pdf",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ],
+    maxBytes: 5 * 1024 * 1024,
+  },
+  service: { label: "Photo", types: ["image/jpeg", "image/png"], maxBytes: 10 * 1024 * 1024 },
+};
 
 export const inquiryController = {
   // Public endpoint for submitting any website form
@@ -21,7 +40,8 @@ export const inquiryController = {
         return reply.status(400).send(fail("MISSING_BODY", "Request body is required"));
       }
 
-      const { kind, name, email, mobile, city, details, fileUrl } = body;
+      const { kind, name, email, mobile, city, details } = body;
+      const file = body.file as UploadBody | undefined;
 
       if (!kind || !name || !email || !mobile) {
         return reply.status(400).send(fail("VALIDATION_ERROR", "Kind, name, email and mobile are required"));
@@ -32,18 +52,43 @@ export const inquiryController = {
         return reply.status(400).send(fail("INVALID_KIND", `Kind must be one of: ${validKinds.join(", ")}`));
       }
 
-      const result = await createInquiry({
-        kind,
-        name: String(name),
-        email: String(email),
-        mobile: String(mobile),
-        city: city ? String(city) : undefined,
-        details: details || body,
-        fileUrl: fileUrl ? String(fileUrl) : undefined,
-      });
+      // Optional attachment: checked by its bytes, stored privately under uploads/enquiries/.
+      let storedKey: string | undefined;
+      const storedDetails: Record<string, any> = { ...(details || {}) };
+      if (file) {
+        const rule = ATTACHMENT_RULES[kind as InquiryKind];
+        if (!rule) {
+          return reply.status(400).send(fail("FILE_NOT_ALLOWED", "This form does not accept attachments."));
+        }
+        if (!file.fileName || !file.dataBase64 || !rule.types.includes(file.contentType)) {
+          return reply.status(400).send(fail("INVALID_FILE", `${rule.label}: this file type is not accepted.`));
+        }
+        const upload = decodeUpload(file, rule.label, rule.maxBytes);
+        storedKey = await storeUpload("enquiries", upload);
+        storedDetails.attachmentName = upload.originalFileName;
+      }
+
+      let result;
+      try {
+        result = await createInquiry({
+          kind,
+          name: String(name),
+          email: String(email),
+          mobile: String(mobile),
+          city: city ? String(city) : undefined,
+          details: storedDetails,
+          fileUrl: storedKey,
+        });
+      } catch (dbError) {
+        if (storedKey) await removeUpload(storedKey);
+        throw dbError;
+      }
 
       return reply.status(201).send(ok(result));
     } catch (error: any) {
+      if (error instanceof BusinessRuleError) {
+        return reply.status(400).send(fail("INVALID_FILE", error.message));
+      }
       request.log.error(error);
       return reply.status(500).send(fail("SUBMIT_FAILED", error.message || "Failed to submit inquiry"));
     }
@@ -80,6 +125,38 @@ export const inquiryController = {
       request.log.error(error);
       return reply.status(500).send(fail("FETCH_FAILED", error.message || "Failed to fetch inquiry"));
     }
+  },
+
+  // Admin: Download the file attached to an enquiry (résumé or photo). Files are never served publicly.
+  async downloadFile(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = request.params as { id: string };
+    const inquiry = await getInquiryById(Number(id));
+    const key = inquiry?.file_url;
+    if (!inquiry || !key || !key.startsWith("enquiries/")) {
+      return reply.status(404).send(fail("NOT_FOUND", "No attachment for this enquiry"));
+    }
+    const filePath = path.resolve(uploadsDir, key);
+    if (!filePath.startsWith(`${uploadsDir}${path.sep}`)) {
+      return reply.status(404).send(fail("NOT_FOUND", "No attachment for this enquiry"));
+    }
+    try {
+      if (!(await stat(filePath)).isFile()) throw new Error("missing");
+    } catch {
+      return reply.status(404).send(fail("NOT_FOUND", "The attached file is no longer available"));
+    }
+    const ext = path.extname(filePath).slice(1).toLowerCase();
+    const types: Record<string, string> = {
+      pdf: "application/pdf",
+      doc: "application/msword",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      jpg: "image/jpeg",
+      png: "image/png",
+    };
+    const original = String(inquiry.details?.attachmentName || `${inquiry.reference_no}.${ext}`).replace(/[^\w.\- ]/g, "_");
+    reply.header("content-type", types[ext] ?? "application/octet-stream");
+    reply.header("content-disposition", `attachment; filename="${original}"`);
+    reply.header("cache-control", "private, no-store");
+    return reply.send(createReadStream(filePath));
   },
 
   // Admin: Update inquiry status and notes

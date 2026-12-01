@@ -1012,7 +1012,7 @@ export function CustomerUnifiedDashboard() {
 
         {otherSubmissions.length === 0 ? (
           <div className="py-6 text-center text-xs text-slate-500">
-            No other form inquiries on file. Need tailored clean energy solutions or interested in dealership?
+            No other form inquiries on file. Need a tailored clean-energy solution or interested in becoming a partner?
             <div className="mt-2 flex items-center justify-center gap-4">
               <Link href="/homes-and-businesses" className="font-bold text-brand-600 hover:underline">
                 Request Consultation →

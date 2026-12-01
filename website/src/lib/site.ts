@@ -1,3 +1,30 @@
+/**
+ * Public address used in canonical links, share previews (Open Graph), sitemap.xml and robots.txt.
+ * A production build must never advertise a local or office-network address (localhost, 192.168.x.x,
+ * 10.x.x.x, 172.16–31.x.x): search engines and WhatsApp/LinkedIn cannot reach it. In that case the
+ * current public host is used until the real domain is set in NEXT_PUBLIC_SITE_URL at go-live.
+ */
+const PUBLIC_FALLBACK_URL = "http://210.18.179.82:3005";
+
+function resolveSiteUrl(): string {
+  const configured = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/$/, "");
+  if (process.env.NODE_ENV !== "production") return configured || "http://localhost:3000";
+  let host = "";
+  try {
+    host = new URL(configured).hostname;
+  } catch {
+    return PUBLIC_FALLBACK_URL;
+  }
+  const isPrivate =
+    host === "localhost" ||
+    host.endsWith(".local") ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+  return isPrivate ? PUBLIC_FALLBACK_URL : configured;
+}
+
 export const siteConfig = {
   name: "OLITEC",
   tagline: "Building a dependable clean-energy model for India.",
@@ -5,7 +32,7 @@ export const siteConfig = {
     "Olitec is an Indian clean-energy company built to meet the country's growing need for power that is clean, reliable and of consistent quality.",
   searchDescription:
     "Hybrid inverters and energy storage, designed as one system and supported through our partner network.",
-  url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  url: resolveSiteUrl(),
   /** The only phone number across the whole website: 8501 800 800 (Item 4) */
   supportPhone: "8501 800 800",
   carePhones: ["8501 800 800"],

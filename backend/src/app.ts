@@ -36,6 +36,10 @@ export async function buildApp(): Promise<FastifyInstance> {
       return reply.code(400).send({ message: "Invalid file path" });
     }
 
+    // Only product images are public; customer files (invoices, résumés, photos) are admin-only downloads.
+    if (!relativePath.replace(/\\/g, "/").startsWith("products/")) {
+      return reply.code(404).send({ message: "Not found" });
+    }
     const filePath = path.resolve(uploadsRoot, relativePath);
     if (!filePath.startsWith(`${uploadsRoot}${path.sep}`)) {
       return reply.code(403).send({ message: "Forbidden" });

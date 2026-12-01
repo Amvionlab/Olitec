@@ -22,12 +22,9 @@ export async function submitEnquiry(
   const mobile = (values.mobile || "").replace(/\D/g, "");
   const city = values.city || values.location || values.pincode || undefined;
 
-  let fileUrl: string | undefined;
-  if (files.photos) {
-    fileUrl = files.photos.name;
-  } else if (files.resume) {
-    fileUrl = files.resume.name;
-  }
+  // The attachment (careers résumé or service photo) travels base64-encoded; the backend checks and stores it.
+  const attachment = files.resume ?? files.photos;
+  const file = attachment ? await fileToUpload(attachment) : undefined;
 
   const result = await apiPost<{ referenceNo: string }>("/inquiries", {
     kind,
@@ -36,7 +33,7 @@ export async function submitEnquiry(
     mobile,
     city,
     details: values,
-    fileUrl,
+    file,
   });
 
   if (!result.ok) {

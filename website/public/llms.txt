@@ -6,7 +6,7 @@
 - Legal Entity: Olitec Solar Private Limited
 - Manufacturing Facility: No. 127/2, Vallimalai Ring Road, Perumalkuppam, Katpadi Taluk, Vellore, Tamil Nadu 632 520, India
 - Corporate Office: No. 5/63, Gateway House, House of Hiranandani, Egattur, OMR, Chennai, Tamil Nadu 600 130, India
-- Customer Care & Helpline: 8501 800 800 (Monday to Saturday, 9:00 AM - 6:30 PM IST)
+- Customer Care & Helpline: 8501 800 800
 - Email: contact@olitec.in
 
 ## Core Products
@@ -24,6 +24,6 @@
 - [Register Warranty](/warranties/register): Online manufacturer warranty activation by serial number.
 - [Check Warranty Status](/warranty-status): Verify active warranty coverage and download PDF certificate.
 - [Raise Service Request](/service-request): Technical support ticket booking and dispatch.
-- [Channel Partners](/channel-partners): Partner onboarding for distributors, dealers, and solar EPC integrators.
-- [Homes & Businesses](/homes-and-businesses): Consultation and site sizing request with authorized installers.
+- [Channel Partners](/channel-partners): Partner onboarding for distributors and for EPC and system integrators.
+- [Homes & Businesses](/homes-and-businesses): Consultation and site sizing request with Olitec's engineers.
 - [Careers](/careers): Engineering, R&D, manufacturing, and field service opportunities.
