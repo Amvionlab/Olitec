@@ -300,8 +300,12 @@ export function MediaPageClient() {
           </p>
           <p className="mt-1 max-w-md text-xs text-[#6B7280]">
             {items.length === 0
-              ? "Press releases, articles, and video stories added here will appear for all visitors."
-              : "Switch tabs above or add a new media item under this category."}
+              ? isAdmin
+                ? "Publish press releases, articles, or videos using the button below."
+                : "Check back soon for press releases, articles, and video stories from Olitec."
+              : isAdmin
+              ? "Switch tabs above or add a new media item under this category."
+              : "Check another category tab above to view published media updates."}
           </p>
           {isAdmin && (
             <button
