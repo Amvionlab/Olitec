@@ -728,7 +728,11 @@ export function Product3DViewer({
     scene.add(modelGroup);
     modelGroupRef.current = modelGroup;
 
-    async function loadGlbIntoGroup(urls: string[], maxSize: number) {
+    async function loadGlbIntoGroup(
+      urls: string[],
+      maxSize: number,
+      postRotation?: THREE.Quaternion
+    ) {
       const loader = new GLTFLoader();
       let gltf;
       let lastErr;
@@ -759,6 +763,11 @@ export function Product3DViewer({
       objectsToRemove.forEach((obj) => {
         if (obj.parent) obj.parent.remove(obj);
       });
+
+      if (postRotation) {
+        model.quaternion.premultiply(postRotation);
+        model.updateMatrixWorld(true);
+      }
 
       const box = new THREE.Box3().setFromObject(model);
       const center = box.getCenter(new THREE.Vector3());
@@ -808,7 +817,11 @@ export function Product3DViewer({
           const urls = isStackVariant
             ? ["/models/battery-stack.glb", "/3d/battery-stack.glb"]
             : ["/models/battery-wall.glb", "/3d/battery-wall.glb"];
-          await loadGlbIntoGroup(urls, 1.15);
+          // Orient wall-mount battery horizontally like stack so logo and front ports face forward
+          const postRotation = isStackVariant
+            ? undefined
+            : new THREE.Quaternion(0.5, 0.5, 0.5, 0.5);
+          await loadGlbIntoGroup(urls, 1.15, postRotation);
           if (isMounted) setLoading(false);
           return;
         } catch (err) {
