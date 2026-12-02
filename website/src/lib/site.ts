@@ -1,10 +1,11 @@
 /**
- * Public address used in canonical links, share previews (Open Graph), sitemap.xml and robots.txt.
- * A production build must never advertise a local or office-network address (localhost, 192.168.x.x,
- * 10.x.x.x, 172.16–31.x.x): search engines and WhatsApp/LinkedIn cannot reach it. In that case the
- * current public host is used until the real domain is set in NEXT_PUBLIC_SITE_URL at go-live.
+ * Public address used in canonical links, share previews (Open Graph), sitemap.xml and robots.txt:
+ * Olitec's domain, https://olitec.in (1 December review item 5). A production build never
+ * advertises a local or office-network address (localhost, 192.168.x.x, 10.x.x.x, 172.16–31.x.x),
+ * because search engines and WhatsApp/LinkedIn cannot reach it; NEXT_PUBLIC_SITE_URL may still
+ * name another public address.
  */
-const PUBLIC_FALLBACK_URL = "http://210.18.179.82:3005";
+const PUBLIC_SITE_URL = "https://olitec.in";
 
 function resolveSiteUrl(): string {
   const configured = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/$/, "");
@@ -13,7 +14,7 @@ function resolveSiteUrl(): string {
   try {
     host = new URL(configured).hostname;
   } catch {
-    return PUBLIC_FALLBACK_URL;
+    return PUBLIC_SITE_URL;
   }
   const isPrivate =
     host === "localhost" ||
@@ -22,7 +23,7 @@ function resolveSiteUrl(): string {
     /^10\./.test(host) ||
     /^192\.168\./.test(host) ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-  return isPrivate ? PUBLIC_FALLBACK_URL : configured;
+  return isPrivate ? PUBLIC_SITE_URL : configured;
 }
 
 export const siteConfig = {

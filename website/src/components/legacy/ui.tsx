@@ -10,7 +10,6 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { legacyOverlays } from "@/content/legacy-overlays";
 import { AnimatedIllustration } from "./AnimatedIllustration";
-import { CtaSun } from "./CtaSun";
 import { LegacyIcon, type LegacyIconName } from "./icons";
 
 /** Figma expansive page grid: wide and spacious. */
@@ -255,10 +254,12 @@ export function HelpCard({ phones, children }: { phones: readonly string[]; chil
   );
 }
 
+const dawnRings = [260, 380, 520, 680];
+
 /**
- * "Have an application in mind?" band (Item M7, 1 December review item 4): a light sunrise, not
- * dark navy. Warm cream sky brightening toward a sun low on the right (bottom centre on mobile),
- * dark navy text, the orange "Talk to our engineers" button and a navy-outlined "Become a partner".
+ * "Have an application in mind?" band, Item M7 Option B "Dawn sky" (pictures 6b and 14 of the
+ * review): navy sky warming through indigo, plum and rose to an orange sunrise at the lower
+ * right (bottom centre on phones), with faint rings. On phones it is a rounded card inside the page.
  */
 export function CtaPanel({
   title,
@@ -280,30 +281,37 @@ export function CtaPanel({
   }
 
   return (
-    <section
-      className="relative isolate overflow-hidden bg-[#FFF6E8] pb-[160px] pt-14 md:pb-24 md:pt-20 xl:pb-28 xl:pt-24"
-      aria-label={title}
-    >
-      {/* Light sunrise sky: pale cream at the top, warming to apricot toward the sun. */}
+    <section className="bg-white px-4 pb-4 sm:px-8 md:p-0" aria-label={title}>
+    <div className="relative isolate overflow-hidden rounded-[28px] bg-[#161E2C] pb-[150px] pt-12 md:rounded-none md:pb-24 md:pt-20 xl:pb-28 xl:pt-24">
+      {/* Dawn sky: the sunrise glow never fades orange straight into navy (indigo and plum between). */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 -z-0 bg-[radial-gradient(ellipse_120%_95%_at_50%_100%,#FFD9A0_0%,#FFE6C2_30%,#FFF1DE_58%,#FFF8EE_100%)] md:bg-[radial-gradient(ellipse_80%_130%_at_76%_100%,#FFD9A0_0%,#FFE6C2_30%,#FFF1DE_58%,#FFF8EE_100%)]"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_500px_at_50%_116%,#FFD27E_0%,#F58C34_15%,#D65854_30%,#68346E_46%,#262854_63%,#161E2C_80%)] md:bg-[radial-gradient(circle_860px_at_80%_120%,#FFD27E_0%,#F58C34_12%,#D65854_26%,#68346E_40%,#262854_56%,#161E2C_74%)]"
       />
-      <CtaSun />
+      <svg
+        aria-hidden
+        className="pointer-events-none absolute bottom-0 left-1/2 -z-10 h-[700px] w-[1400px] -translate-x-1/2 translate-y-[52%] md:left-[80%] md:translate-y-[60%]"
+        viewBox="-700 -350 1400 700"
+        fill="none"
+      >
+        {dawnRings.map((r, i) => (
+          <circle key={r} r={r} stroke="#FFFFFF" strokeOpacity={0.16 - i * 0.03} strokeWidth="1" />
+        ))}
+      </svg>
 
       <div className="relative z-10 mx-auto max-w-[1440px] px-5 sm:px-10 xl:px-[88px]">
         <div className="flex flex-col items-center text-center">
-          <h2 className="text-[34px] font-bold leading-[1.18] text-[#161E2C] sm:text-[44px] md:whitespace-nowrap xl:text-[52px]">
+          <h2 className="text-[34px] font-bold leading-[1.18] text-white sm:text-[44px] md:whitespace-nowrap xl:text-[52px]">
             {accent ? (
               <>
                 <span className="block md:inline">{beforeAccent.trim()}</span>{" "}
-                <span className="block text-[#C46E0E] md:inline">{accent}</span>
+                <span className="block text-[#FCBC62] md:inline">{accent}</span>
               </>
             ) : (
               title
             )}
           </h2>
-          <p className="mt-4 max-w-[600px] text-[15px] font-medium leading-relaxed text-[#161E2C]/80 sm:text-base xl:text-lg">
+          <p className="mt-4 max-w-[600px] text-[15px] font-normal leading-relaxed text-white/80 sm:text-base xl:text-lg">
             {body}
           </p>
 
@@ -322,7 +330,7 @@ export function CtaPanel({
             {secondary && (
               <Link
                 href={secondary.href}
-                className="inline-flex h-[52px] w-full items-center justify-center rounded-full border-[1.5px] border-[#161E2C] bg-white/40 px-8 text-[15px] font-semibold text-[#161E2C] transition hover:bg-[#161E2C] hover:text-white active:scale-[0.98] md:w-auto md:min-w-[220px]"
+                className="inline-flex h-[52px] w-full items-center justify-center rounded-full border-[1.5px] border-white/85 bg-transparent px-8 text-[15px] font-semibold text-white transition hover:bg-white hover:text-[#161E2C] active:scale-[0.98] md:w-auto md:min-w-[220px]"
               >
                 {secondary.label}
               </Link>
@@ -330,6 +338,7 @@ export function CtaPanel({
           </div>
         </div>
       </div>
+    </div>
     </section>
   );
 }

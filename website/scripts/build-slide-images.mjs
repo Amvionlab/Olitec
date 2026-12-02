@@ -48,19 +48,30 @@ function slideFile(name, width) {
   return width === 1280 ? `${name}.webp` : `${name}-${width}.webp`;
 }
 
-/** Highest WebP quality from the list that stays under the size cap. */
+/**
+ * Highest WebP quality from the list that stays under the size cap. Drone photos with heavy
+ * sensor grain (fine gravel, long panel rows) stay above the cap even at low quality, and low
+ * quality makes them blocky; for those, a very light softening (0.7 px) removes the grain the
+ * encoder was spending its bytes on, and the image is encoded again from quality 80 down.
+ */
 async function encode(input, width, height, qualities = [85, 82, 78, 74, 70]) {
   let pipeline = sharp(input).rotate();
   pipeline = height
     ? pipeline.resize(width, height, { fit: "cover", position: "centre" })
     : pipeline.resize({ width, withoutEnlargement: true });
   const resized = await pipeline.toBuffer();
-  let out;
-  for (const quality of qualities) {
-    out = await sharp(resized).webp({ quality, effort: 6, smartSubsample: true }).toBuffer();
-    if (out.length <= MAX_BYTES) break;
-  }
-  return out;
+  const tryQualities = async (source, list) => {
+    let out;
+    for (const quality of list) {
+      out = await sharp(source).webp({ quality, effort: 6, smartSubsample: true }).toBuffer();
+      if (out.length <= MAX_BYTES) break;
+    }
+    return out;
+  };
+  const out = await tryQualities(resized, qualities);
+  if (out.length <= MAX_BYTES) return out;
+  const softened = await sharp(resized).blur(0.7).toBuffer();
+  return tryQualities(softened, [80, 77, 74, 70, 66, 62]);
 }
 
 async function main() {

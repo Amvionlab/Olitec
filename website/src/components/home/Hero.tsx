@@ -38,8 +38,24 @@ export function Hero() {
         {/* Gentle live motion over the artwork */}
         <HeroMotion />
 
+        {/* Item M3 tint (tablet and desktop; phones have their own layout, M15): a warm cream to
+            apricot shade behind the text, 97% solid across the left 34% (or the text's own width
+            on narrower screens) and gone by 56%, so the panels fade out under the text and the sun,
+            towers, inverter and battery stay clear. Full strength down to 76% of the height,
+            easing to 12% at the bottom. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 hidden md:block"
+          style={{
+            background:
+              "linear-gradient(to right, rgb(255 244 226 / 0.97) 0%, rgb(255 235 206 / 0.97) calc(max(34%, 500px) * 0.55), rgb(255 222 172 / 0.97) max(34%, 500px), rgb(253 205 130 / 0.55) calc((max(34%, 500px) + max(56%, 660px)) / 2), rgb(252 188 98 / 0) max(56%, 660px))",
+            WebkitMaskImage: "linear-gradient(to bottom, #000 0%, #000 76%, rgb(0 0 0 / 0.12) 100%)",
+            maskImage: "linear-gradient(to bottom, #000 0%, #000 76%, rgb(0 0 0 / 0.12) 100%)",
+          }}
+        />
+
         {/* Text and CTA Overlay Content */}
-        <div className="relative z-10 flex w-full flex-col justify-start md:justify-center px-6 pt-8 pb-[290px] sm:px-10 sm:pt-10 sm:pb-[320px] md:py-10 md:px-14 lg:px-16 xl:px-20 max-w-[560px] lg:max-w-[620px]">
+        <div className="relative z-10 flex w-full flex-col justify-start md:justify-center px-6 pt-8 pb-[290px] sm:px-10 sm:pt-10 sm:pb-[320px] md:py-10 md:px-14 lg:px-16 xl:px-20 max-w-[560px] lg:max-w-[720px]">
           <h1
             id="hero-title"
             className="text-[30px] sm:text-[40px] md:text-[46px] lg:text-[48px] xl:text-[52px] font-bold leading-[1.12] tracking-tight text-[#161E2C]"
