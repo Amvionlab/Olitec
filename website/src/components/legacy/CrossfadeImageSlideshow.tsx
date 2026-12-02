@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
+import slideImageWidths from "@/content/slide-images.json";
 
 interface CrossfadeImageSlideshowProps {
   images: string[];
@@ -13,12 +14,29 @@ interface CrossfadeImageSlideshowProps {
 
 /** Item M14: about 5 seconds per image, 1.2 second crossfade, looping. */
 const INTERVAL = 5000;
+/** With "Reduce motion" on the crossfade keeps running (it is not movement), just slower. */
+const REDUCED_INTERVAL = 7000;
 const FADE_DURATION = 1200;
+
+const widthsByName = slideImageWidths as Record<string, number[]>;
+
+/**
+ * srcset for one slide: every width made by scripts/build-slide-images.mjs (up to 2560 px for
+ * large and high-density screens, 720 px for phones). The 1280 px file keeps the plain name.
+ */
+function slideSrcSet(src: string) {
+  const name = src.split("/").pop()!.replace(/\.webp$/, "");
+  const widths = widthsByName[name] ?? [720, 1280];
+  return widths
+    .map((w) => `${w === 1280 ? src : src.replace(/\.webp$/, `-${w}.webp`)} ${w}w`)
+    .join(", ");
+}
 
 /**
  * Crossfade without a washed-out look: every image stays mounted (so the next one is already
  * decoded), the incoming image fades in ON TOP of the current one, and the current image stays
- * fully visible underneath until the fade has finished. Reduced motion → first image only.
+ * fully visible underneath until the fade has finished. Under "Reduce motion" the images still
+ * crossfade (Item 10 of the 1 December review), at about 7 seconds each.
  */
 export function CrossfadeImageSlideshow({ images, alt, className, paused = false }: CrossfadeImageSlideshowProps) {
   const [active, setActive] = useState(0);
@@ -47,11 +65,11 @@ export function CrossfadeImageSlideshow({ images, alt, className, paused = false
   }, []);
 
   useEffect(() => {
-    if (reducedMotion || paused || !primed || images.length <= 1) return;
+    if (paused || !primed || images.length <= 1) return;
     const timer = setTimeout(() => {
       setPrevious(active);
       setActive((active + 1) % images.length);
-    }, INTERVAL);
+    }, reducedMotion ? REDUCED_INTERVAL : INTERVAL);
     return () => clearTimeout(timer);
   }, [active, images.length, reducedMotion, paused, primed]);
 
@@ -69,7 +87,7 @@ export function CrossfadeImageSlideshow({ images, alt, className, paused = false
   };
 
   if (!images.length) return null;
-  const shown = reducedMotion ? 0 : active;
+  const shown = active;
 
   return (
     <div
@@ -82,14 +100,14 @@ export function CrossfadeImageSlideshow({ images, alt, className, paused = false
         const isActive = index === shown;
         const isPrevious = index === previous && !isActive;
         if (index !== 0 && !primed && !isActive) return null;
-        const small = src.replace(/\.webp$/, "-720.webp");
         return (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             key={src}
             src={src}
-            srcSet={`${small} 720w, ${src} 1280w`}
-            sizes="(min-width: 1280px) 1200px, (min-width: 768px) 92vw, calc(100vw - 32px)"
+            srcSet={slideSrcSet(src)}
+            // The slide is as wide as the page container: up to 1552 px (1680 minus padding).
+            sizes="(min-width: 1680px) 1552px, (min-width: 1280px) calc(100vw - 96px), (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)"
             alt={isActive ? alt : ""}
             aria-hidden={isActive ? undefined : true}
             width={1280}
@@ -106,7 +124,7 @@ export function CrossfadeImageSlideshow({ images, alt, className, paused = false
         );
       })}
 
-      {images.length > 1 && !reducedMotion && (
+      {images.length > 1 && (
         <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 md:left-auto md:right-6 md:translate-x-0">
           {images.map((_, index) => (
             <button

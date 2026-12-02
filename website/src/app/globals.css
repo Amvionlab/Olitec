@@ -241,8 +241,10 @@ to{transform:translateX(90px)}
 @keyframes appFlow { to { stroke-dashoffset: -28; } }
 .app-flow { animation: appFlow 0.9s linear infinite; }
 .app-flow-rev { animation: appFlow 0.9s linear infinite reverse; }
+/* Power-flow dots are essential to the diagram, so they keep running under "Reduce motion"
+   (1 December review item 10), just slower. Only sliding, zooming, floating and parallax stop. */
 @media (prefers-reduced-motion: reduce) {
-  .app-flow, .app-flow-rev { animation: none; }
+  .app-flow, .app-flow-rev { animation-duration: 1.6s; }
 }
 
 /* Inverters and energy storage slide: power moving through conduits, live inverter waveform. */

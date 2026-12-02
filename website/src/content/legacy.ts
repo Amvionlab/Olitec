@@ -48,6 +48,11 @@ imageAlt:
     title: "Inverters and energy storage",
     body: "Delivering state-of-the-art hybrid inverters and battery energy storage systems under the Olitec brand — developed through in-house R&D, built to manufacturing-grade quality and supported through our partner network across India.",
     image: "/images/legacy/inverters-storage.webp",
+    // 1 December review item 8: three photo-realistic scenes (home utility wall, shop or office,
+    // plant room) replace the drawn scene once Olitec approves them. Add them here as
+    // /images/business-lines/storage-1.webp … storage-3.webp (made by scripts/build-slide-images.mjs);
+    // while this list is empty the slide keeps the current scene.
+    images: [] as string[],
     imageAlt:
       "Illustration of a wall-mounted inverter and battery turning a rough waveform into clean power for lights, appliances and the grid",
     overlay: "inverters",

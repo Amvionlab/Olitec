@@ -202,8 +202,26 @@ export function ApplicationExplorer() {
       return <Icon className={cls} aria-hidden />;
     }
     if (k === "inverter")
-      return <Image src={d.inverterRender} alt="" width={715} height={954} className="h-9 w-auto sm:h-[52px]" sizes="40px" />;
-    return <Image src="/images/models/olb-battery-preview.webp" alt="" width={1492} height={514} className="h-auto w-[64px] sm:w-[110px]" sizes="110px" />;
+      return (
+        <Image
+          src={d.inverterRender}
+          alt=""
+          width={715}
+          height={954}
+          className="h-[68px] w-auto drop-shadow-[0_8px_10px_rgb(22_30_44/0.18)] sm:h-[104px]"
+          sizes="80px"
+        />
+      );
+    return (
+      <Image
+        src="/images/models/olb-battery-preview.webp"
+        alt=""
+        width={1492}
+        height={514}
+        className="h-auto w-[92px] drop-shadow-[0_8px_10px_rgb(22_30_44/0.18)] sm:w-[150px]"
+        sizes="150px"
+      />
+    );
   };
 
   return (
@@ -330,7 +348,33 @@ export function ApplicationExplorer() {
                 const p = POS[k];
                 const isOff = off.has(k) || (gridFailed && k === "supply");
                 const isSel = selected === k;
-                const isCentre = k === "inverter";
+                // Item 9 (1 December review): the Olitec inverter and battery stand on the diagram as
+                // cut-outs from the 3D models, name beneath, with no box or border around them.
+                const isProduct = k === "inverter" || k === "battery";
+                if (isProduct)
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setSelected(k)}
+                      aria-pressed={isSel}
+                      className={cn(
+                        "group absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center transition",
+                        isOff && "opacity-45",
+                      )}
+                      style={{ left: `${(p.x / 520) * 100}%`, top: `${(p.y / 330) * 100}%` }}
+                    >
+                      <span className="transition-transform duration-200 group-hover:-translate-y-0.5">{renderNodeArt(k)}</span>
+                      <span
+                        className={cn(
+                          "mt-1 whitespace-nowrap border-b-2 pb-px text-[11.5px] font-semibold leading-tight text-[#161E2C] sm:text-[12.5px]",
+                          isSel ? "border-[#E8962C]" : "border-transparent group-hover:border-[#E8962C]/50",
+                        )}
+                      >
+                        {nodeLabel[k]}
+                      </span>
+                    </button>
+                  );
                 return (
                   <button
                     key={k}
@@ -339,7 +383,7 @@ export function ApplicationExplorer() {
                     aria-pressed={isSel}
                     className={cn(
                       "absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-2xl border bg-white text-center shadow-[0_6px_16px_rgb(22_30_44/0.06)] transition",
-                      isCentre ? "w-[30%] min-w-[96px] px-2 py-2" : "w-[24%] min-w-[78px] px-1.5 py-2",
+                      "w-[24%] min-w-[78px] px-1.5 py-2",
                       isSel ? "border-[#161E2C] ring-1 ring-[#161E2C]" : "border-[#E6E2D8] hover:border-[#E8962C]",
                       isOff && "opacity-45",
                     )}
@@ -375,7 +419,7 @@ export function ApplicationExplorer() {
                 </Link>
               )}
             </div>
-            <p className="mt-2 text-center text-xs text-slate-500">Click any box in the diagram to see what Olitec supplies there.</p>
+            <p className="mt-2 text-center text-xs text-slate-500">Click any part of the diagram to see what Olitec supplies there.</p>
           </div>
         </div>
       </div>

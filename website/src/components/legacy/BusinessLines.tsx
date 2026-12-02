@@ -171,7 +171,7 @@ export function BusinessLines() {
   {/* Background image — defer slides 1 & 2 until #services nears viewport */}
   <div className="absolute inset-0 z-0">
     {(idx === 0 || loadAllSlides || active === idx) &&
-      (line.key === "storage" ? (
+      (line.key === "storage" && line.images.length === 0 ? (
         <InstallationScene playing={inView && active === idx} />
       ) : (
         <CrossfadeImageSlideshow

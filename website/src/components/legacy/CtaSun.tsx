@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 const rings = [1.45, 1.95, 2.55, 3.25, 4.05];
 
 /**
- * Item M7, Option A "Clean sun" for the "Have an application in mind?" band, with live heat:
+ * Item M7 sunrise for the light "Have an application in mind?" band, with live heat:
  * the outline wavers through rising hot air, the surface burns and a golden glow radiates.
  * The heat filters are costly to compute, so they only run while the band is on screen;
  * off screen (and for reduced motion) the sun is a still image.
@@ -66,13 +66,13 @@ export function CtaSun() {
           {/* faint rings around the sun (Item M7) */}
           <svg className="absolute left-1/2 top-1/2 size-[420%] -translate-x-1/2 -translate-y-1/2 overflow-visible" viewBox="-210 -210 420 420" fill="none">
             {rings.map((r, i) => (
-              <circle key={r} cx="0" cy="0" r={r * 50} stroke="#FFD69C" strokeOpacity={0.16 - i * 0.025} strokeWidth="0.45" />
+              <circle key={r} cx="0" cy="0" r={r * 50} stroke="#F09628" strokeOpacity={0.3 - i * 0.05} strokeWidth="0.45" />
             ))}
           </svg>
-          {/* radiating heat glow (light-additive so it never turns brown on navy) */}
+          {/* warm glow around the sun on the light sky */}
           <div
-            className="cta-heat-glow absolute inset-[-55%] rounded-full mix-blend-screen"
-            style={{ background: "radial-gradient(circle, rgb(255 214 110 / 0.42) 0%, rgb(255 200 90 / 0.16) 38%, rgb(255 200 90 / 0) 66%)" }}
+            className="cta-heat-glow absolute inset-[-55%] rounded-full"
+            style={{ background: "radial-gradient(circle, rgb(255 196 90 / 0.5) 0%, rgb(255 205 120 / 0.2) 38%, rgb(255 205 120 / 0) 66%)" }}
           />
 
           {/* the disc with a live burning surface, its outline wavering through rising hot air */}
