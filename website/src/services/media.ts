@@ -1,4 +1,5 @@
 import { getStoredToken } from "./auth";
+import type { UploadPayload } from "@/lib/api";
 
 export type MediaType = "article" | "video" | "social";
 
@@ -11,6 +12,8 @@ export interface MediaItem {
   url: string;
   excerpt: string;
   badge: string;
+  /** Card picture as a path under the API (e.g. /media/pictures/<file>.jpg), or null. */
+  pictureUrl: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -23,6 +26,10 @@ export interface MediaItemInput {
   date?: string;
   excerpt?: string;
   badge?: string;
+  /** New card picture (JPG, PNG or WebP, up to 5 MB). */
+  picture?: UploadPayload;
+  /** On edit: drop the current picture. */
+  removePicture?: boolean;
 }
 
 const API_BASE_URL =
@@ -52,6 +59,11 @@ async function parseApiResponse<T>(res: Response): Promise<T> {
     throw new Error(message);
   }
   return payload.data as T;
+}
+
+/** Full address of a card picture (served by the API). */
+export function mediaPictureSrc(pictureUrl: string | null | undefined): string | null {
+  return pictureUrl ? `${API_BASE_URL}${pictureUrl}` : null;
 }
 
 export async function getMediaItems(type?: MediaType): Promise<MediaItem[]> {

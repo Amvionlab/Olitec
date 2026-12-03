@@ -2,6 +2,8 @@ import { env } from "../config/env.js";
 import { execute, query, queryOne } from "../db/pool.js";
 import { INITIAL_MEDIA_SEED, migrateMediaTables } from "../db/migrate-media.js";
 import { BadRequestError, NotFoundError } from "../utils/errors.js";
+import { decodeUpload, removeUpload, storeUpload, type UploadBody } from "../utils/uploads.js";
+import { MEDIA_PICTURE_MAX_BYTES } from "../schemas/media.schema.js";
 
 export type MediaType = "article" | "video" | "social";
 
@@ -14,6 +16,8 @@ export interface MediaItemDto {
   url: string;
   excerpt: string;
   badge: string;
+  /** Card picture, as a path under the API (e.g. /media/pictures/<file>.jpg), or null when none. */
+  pictureUrl: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -26,6 +30,7 @@ export interface CreateMediaInput {
   date?: string;
   excerpt?: string;
   badge?: string;
+  picture?: UploadBody;
 }
 
 export interface UpdateMediaInput {
@@ -36,6 +41,8 @@ export interface UpdateMediaInput {
   date?: string;
   excerpt?: string;
   badge?: string;
+  picture?: UploadBody;
+  removePicture?: boolean;
 }
 
 // In-memory store used strictly when running with DATA_SOURCE=mock.
@@ -50,7 +57,9 @@ let mockMediaItems: MediaItemDto[] = [...INITIAL_MEDIA_SEED]
     url: item.url,
     excerpt: item.excerpt,
     badge: item.badge,
+    pictureUrl: null,
   }));
+const mockPictureKeys = new Map<string, string>();
 let mockNextId = INITIAL_MEDIA_SEED.length + 1;
 
 function defaultBadgeFor(type: MediaType, isEdit = false): string {
@@ -77,6 +86,16 @@ function normalizeUrl(rawUrl: string): string {
   return parsed.toString();
 }
 
+/** Public path of a stored picture (storage key "media/<file>"). */
+function pictureUrlFor(key: string | null | undefined): string | null {
+  return key ? `/media/pictures/${key.replace(/^media\//, "")}` : null;
+}
+
+/** Checks the picture by its bytes and stores it under uploads/media/; returns its storage key. */
+async function savePicture(picture: UploadBody): Promise<string> {
+  return storeUpload("media", decodeUpload(picture, "Picture", MEDIA_PICTURE_MAX_BYTES));
+}
+
 function parseNumericId(id: string): number {
   const cleaned = id.replace(/^[a-z_]+/, "").trim();
   const num = Number(cleaned);
@@ -96,6 +115,7 @@ function mapRow(row: Record<string, any>): MediaItemDto {
     url: row.url,
     excerpt: row.excerpt,
     badge: row.badge,
+    pictureUrl: pictureUrlFor(row.picture_key),
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
   };
@@ -132,10 +152,13 @@ export const mediaService = {
     const date = input.date?.trim() || defaultMonthYear();
     const excerpt = input.excerpt?.trim() || "Published by Olitec corporate communications.";
     const badge = input.badge?.trim() || defaultBadgeFor(type, false);
+    const pictureKey = input.picture ? await savePicture(input.picture) : null;
 
     if (env.dataSource !== "database") {
+      const id = String(mockNextId++);
+      if (pictureKey) mockPictureKeys.set(id, pictureKey);
       const created: MediaItemDto = {
-        id: String(mockNextId++),
+        id,
         type,
         title,
         source,
@@ -143,6 +166,7 @@ export const mediaService = {
         url,
         excerpt,
         badge,
+        pictureUrl: pictureUrlFor(pictureKey),
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -150,13 +174,18 @@ export const mediaService = {
       return created;
     }
 
-    await migrateMediaTables();
-
-    const result = await execute(
-      `INSERT INTO media_items (type, title, source, published_label, url, excerpt, badge)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [type, title, source, date, url, excerpt, badge],
-    );
+    let result;
+    try {
+      await migrateMediaTables();
+      result = await execute(
+        `INSERT INTO media_items (type, title, source, published_label, url, excerpt, badge, picture_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [type, title, source, date, url, excerpt, badge, pictureKey],
+      );
+    } catch (error) {
+      if (pictureKey) await removeUpload(pictureKey);
+      throw error;
+    }
 
     const row = await queryOne<Record<string, any>>(
       "SELECT * FROM media_items WHERE id = ?",
@@ -172,6 +201,13 @@ export const mediaService = {
       if (idx === -1) throw new NotFoundError("Media item");
       const current = mockMediaItems[idx];
       const nextType = input.type ?? current.type;
+      const oldKey = mockPictureKeys.get(id) ?? null;
+      let nextKey = oldKey;
+      if (input.picture) nextKey = await savePicture(input.picture);
+      else if (input.removePicture) nextKey = null;
+      if (oldKey && oldKey !== nextKey) await removeUpload(oldKey);
+      if (nextKey) mockPictureKeys.set(id, nextKey);
+      else mockPictureKeys.delete(id);
       const updated: MediaItemDto = {
         ...current,
         type: nextType,
@@ -181,6 +217,7 @@ export const mediaService = {
         date: input.date !== undefined ? input.date.trim() || current.date : current.date,
         excerpt: input.excerpt !== undefined ? input.excerpt.trim() || current.excerpt : current.excerpt,
         badge: input.badge !== undefined ? input.badge.trim() || defaultBadgeFor(nextType, true) : current.badge,
+        pictureUrl: pictureUrlFor(nextKey),
         updatedAt: new Date().toISOString(),
       };
       mockMediaItems[idx] = updated;
@@ -206,12 +243,24 @@ export const mediaService = {
     const nextBadge =
       input.badge !== undefined ? input.badge.trim() || defaultBadgeFor(nextType, true) : existing.badge;
 
-    await execute(
-      `UPDATE media_items
-       SET type = ?, title = ?, source = ?, published_label = ?, url = ?, excerpt = ?, badge = ?
-       WHERE id = ?`,
-      [nextType, nextTitle, nextSource, nextDate, nextUrl, nextExcerpt, nextBadge, numericId],
-    );
+    const oldKey: string | null = existing.picture_key ?? null;
+    let nextKey = oldKey;
+    if (input.picture) nextKey = await savePicture(input.picture);
+    else if (input.removePicture) nextKey = null;
+
+    try {
+      await execute(
+        `UPDATE media_items
+         SET type = ?, title = ?, source = ?, published_label = ?, url = ?, excerpt = ?, badge = ?, picture_key = ?
+         WHERE id = ?`,
+        [nextType, nextTitle, nextSource, nextDate, nextUrl, nextExcerpt, nextBadge, nextKey, numericId],
+      );
+    } catch (error) {
+      if (nextKey && nextKey !== oldKey) await removeUpload(nextKey);
+      throw error;
+    }
+    // The old picture file goes only once the row no longer points to it.
+    if (oldKey && oldKey !== nextKey) await removeUpload(oldKey);
 
     const updated = await queryOne<Record<string, any>>(
       "SELECT * FROM media_items WHERE id = ?",
@@ -226,16 +275,21 @@ export const mediaService = {
       const before = mockMediaItems.length;
       mockMediaItems = mockMediaItems.filter((item) => item.id !== id);
       if (mockMediaItems.length === before) throw new NotFoundError("Media item");
+      const key = mockPictureKeys.get(id);
+      if (key) await removeUpload(key);
+      mockPictureKeys.delete(id);
       return { deleted: true, id };
     }
 
     await migrateMediaTables();
 
     const numericId = parseNumericId(id);
+    const row = await queryOne<Record<string, any>>("SELECT picture_key FROM media_items WHERE id = ?", [numericId]);
     const result = await execute("DELETE FROM media_items WHERE id = ?", [numericId]);
     if (result.affectedRows === 0) {
       throw new NotFoundError("Media item");
     }
+    if (row?.picture_key) await removeUpload(row.picture_key);
     return { deleted: true, id: String(numericId) };
   },
 };

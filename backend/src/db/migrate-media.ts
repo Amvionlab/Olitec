@@ -1,4 +1,4 @@
-import { execute, queryOne } from "./pool.js";
+import { execute, query, queryOne } from "./pool.js";
 
 /** Initial editorial entries seeded once on first setup (chronological oldest -> newest so newest appears first). */
 export const INITIAL_MEDIA_SEED = [
@@ -93,6 +93,12 @@ export async function migrateMediaTables(): Promise<void> {
           KEY idx_media_type_created (type, created_at)
         ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
       `);
+
+      // Picture for the link card (1 December review item 7): storage key under uploads/media/.
+      const pictureCol = await query<Record<string, unknown>>("SHOW COLUMNS FROM media_items LIKE 'picture_key'");
+      if (pictureCol.length === 0) {
+        await execute("ALTER TABLE media_items ADD COLUMN picture_key VARCHAR(255) NULL AFTER badge");
+      }
 
       await execute(`
         CREATE TABLE IF NOT EXISTS app_settings (

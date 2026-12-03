@@ -11,17 +11,44 @@ import {
   AlertTriangle,
   Newspaper,
   RefreshCw,
+  ImagePlus,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { fileToUpload } from "@/lib/api";
 import { getStoredUser, type UserProfile } from "@/services/auth";
 import {
   createMediaItem,
   deleteMediaItem,
   getMediaItems,
+  mediaPictureSrc,
   updateMediaItem,
   type MediaItem,
   type MediaType,
 } from "@/services/media";
+
+const PICTURE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-11-28" (date picker) → "28 Nov 2026" (shown on the card). */
+function dateToLabel(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return y && m && d ? `${d} ${MONTHS[m - 1]} ${y}` : "";
+}
+
+/** "28 Nov 2026" → "2026-11-28", so an existing card's date opens in the picker; "" if it cannot be read. */
+function labelToDate(label: string): string {
+  const match = /^(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\s+(\d{4})$/.exec(label.trim());
+  if (!match) return "";
+  const month = MONTHS.findIndex((m) => m.toLowerCase() === match[2].toLowerCase());
+  if (month < 0) return "";
+  return `${match[3]}-${String(month + 1).padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+}
+
+function todayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
 
 export function MediaPageClient() {
   const [items, setItems] = useState<MediaItem[]>([]);
@@ -39,6 +66,11 @@ export function MediaPageClient() {
   const [pasteSource, setPasteSource] = useState("");
   const [pasteExcerpt, setPasteExcerpt] = useState("");
   const [pasteBadge, setPasteBadge] = useState("");
+  // Item 7 (1 December review): each link card has the post's date and a picture.
+  const [pasteDate, setPasteDate] = useState("");
+  const [pictureFile, setPictureFile] = useState<File | null>(null);
+  const [picturePreview, setPicturePreview] = useState<string | null>(null);
+  const [removePicture, setRemovePicture] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -91,6 +123,37 @@ export function MediaPageClient() {
 
   const isAdmin = user?.role === "admin";
 
+  // Preview of a newly chosen picture (released when it changes or the form closes).
+  useEffect(() => {
+    if (!pictureFile) {
+      setPicturePreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(pictureFile);
+    setPicturePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pictureFile]);
+
+  const choosePicture = (file: File | undefined) => {
+    if (!file) return;
+    if (!PICTURE_TYPES.includes(file.type)) {
+      setFormError("Picture must be a JPG, PNG or WebP image.");
+      return;
+    }
+    if (file.size > PICTURE_MAX_BYTES) {
+      setFormError("Picture must be 5 MB or smaller.");
+      return;
+    }
+    setFormError(null);
+    setPictureFile(file);
+    setRemovePicture(false);
+  };
+
+  const resetPicture = () => {
+    setPictureFile(null);
+    setRemovePicture(false);
+  };
+
   const openAddModal = () => {
     setEditingItem(null);
     setPasteType("article");
@@ -99,6 +162,8 @@ export function MediaPageClient() {
     setPasteSource("");
     setPasteExcerpt("");
     setPasteBadge("");
+    setPasteDate(todayIso());
+    resetPicture();
     setFormError(null);
     setSaveSuccess(false);
     setShowModal(true);
@@ -112,6 +177,8 @@ export function MediaPageClient() {
     setPasteSource(item.source);
     setPasteExcerpt(item.excerpt);
     setPasteBadge(item.badge);
+    setPasteDate(labelToDate(item.date));
+    resetPicture();
     setFormError(null);
     setSaveSuccess(false);
     setShowModal(true);
@@ -149,6 +216,8 @@ export function MediaPageClient() {
     setIsSubmitting(true);
     setFormError(null);
     try {
+      const picture = pictureFile ? await fileToUpload(pictureFile) : undefined;
+      const date = pasteDate ? dateToLabel(pasteDate) : undefined;
       if (editingItem) {
         const updated = await updateMediaItem(editingItem.id, {
           type: pasteType,
@@ -163,6 +232,8 @@ export function MediaPageClient() {
               : pasteType === "social"
               ? "Social Update"
               : "Article"),
+          ...(date ? { date } : {}),
+          ...(picture ? { picture } : removePicture ? { removePicture: true } : {}),
         });
         setItems((prev) =>
           prev.map((it) => (it.id === editingItem.id ? updated : it)),
@@ -182,6 +253,8 @@ export function MediaPageClient() {
               : pasteType === "social"
               ? "Social Update"
               : "Press Release"),
+          ...(date ? { date } : {}),
+          ...(picture ? { picture } : {}),
         });
         setItems((prev) => [created, ...prev]);
       }
@@ -326,6 +399,25 @@ export function MediaPageClient() {
               className="group relative flex flex-col justify-between rounded-3xl border border-[#E6E2D8] bg-white p-6 shadow-xs transition hover:border-[#E8962C] hover:shadow-md"
             >
               <div>
+                {item.pictureUrl && (
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    tabIndex={-1}
+                    aria-hidden
+                    className="-mx-2 -mt-2 mb-5 block aspect-[16/9] overflow-hidden rounded-2xl bg-[#F5F1E8]"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={mediaPictureSrc(item.pictureUrl) ?? undefined}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="size-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                    />
+                  </a>
+                )}
                 <div className="flex items-center justify-between text-xs text-[#6B7280]">
                   <span className="rounded-full bg-[#FFF7EA] px-3 py-1 font-bold text-[#9A5508] border border-[#FFDDAA]">
                     {item.badge}
@@ -395,7 +487,7 @@ export function MediaPageClient() {
           aria-modal="true"
           aria-labelledby="media-modal-title"
         >
-          <div className="relative w-full max-w-md rounded-3xl border border-white bg-[#FFFAF2] p-6 shadow-2xl">
+          <div className="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-white bg-[#FFFAF2] p-6 shadow-2xl">
             <button
               type="button"
               onClick={() => !isSubmitting && setShowModal(false)}
@@ -491,6 +583,70 @@ export function MediaPageClient() {
                     className="w-full rounded-xl border border-[#E6E2D8] bg-white px-3.5 py-2.5 text-xs text-[#161E2C] focus:outline-none focus:border-[#E8962C]"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor="media-date" className="block text-xs font-bold text-[#161E2C] mb-1">
+                  Date of the post
+                </label>
+                <input
+                  id="media-date"
+                  type="date"
+                  value={pasteDate}
+                  max={todayIso()}
+                  onChange={(e) => setPasteDate(e.target.value)}
+                  className="w-full rounded-xl border border-[#E6E2D8] bg-white px-3.5 py-2.5 text-xs text-[#161E2C] focus:outline-none focus:border-[#E8962C]"
+                />
+                {editingItem && !pasteDate && (
+                  <p className="mt-1 text-[11px] text-[#6B7280]">Currently shown as &ldquo;{editingItem.date}&rdquo;. Pick a date to change it.</p>
+                )}
+              </div>
+
+              <div>
+                <span className="block text-xs font-bold text-[#161E2C] mb-1">Picture</span>
+                {(() => {
+                  const current = !removePicture && editingItem?.pictureUrl ? mediaPictureSrc(editingItem.pictureUrl) : null;
+                  const shown = picturePreview ?? current;
+                  return (
+                    <div className="flex items-center gap-3">
+                      <div className="flex aspect-[16/9] w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E6E2D8] bg-white">
+                        {shown ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={shown} alt="Chosen picture" className="size-full object-cover" />
+                        ) : (
+                          <ImagePlus className="size-5 text-slate-400" aria-hidden />
+                        )}
+                      </div>
+                      <div className="flex flex-col items-start gap-1.5">
+                        <label className="cursor-pointer rounded-full border border-[#161E2C] px-3.5 py-1.5 text-xs font-semibold text-[#161E2C] transition hover:bg-[#161E2C] hover:text-white">
+                          {shown ? "Change picture" : "Choose picture"}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            className="sr-only"
+                            onChange={(e) => {
+                              choosePicture(e.target.files?.[0]);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                        {shown && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPictureFile(null);
+                              if (editingItem?.pictureUrl) setRemovePicture(true);
+                            }}
+                            className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                          >
+                            Remove picture
+                          </button>
+                        )}
+                        <span className="text-[11px] text-[#6B7280]">JPG, PNG or WebP, up to 5 MB. Shown 16:9.</span>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div>
