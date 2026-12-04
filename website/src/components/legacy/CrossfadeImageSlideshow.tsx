@@ -21,15 +21,17 @@ const FADE_DURATION = 1200;
 const widthsByName = slideImageWidths as Record<string, number[]>;
 
 /**
- * srcset for one slide: every width made by scripts/build-slide-images.mjs (up to 2560 px for
- * large and high-density screens, 720 px for phones). The 1280 px file keeps the plain name.
+ * Files for one slide, made by scripts/build-slide-images.mjs from Olitec's full-size image
+ * (3 December review): the full 2560 px file for tablets, laptops and large or Retina screens,
+ * and the 1080 px file for phones. Each is a single file per screen size (no srcset width
+ * descriptors), so the browser loads and reports the file at its real size.
  */
-function slideSrcSet(src: string) {
-  const name = src.split("/").pop()!.replace(/\.webp$/, "");
-  const widths = widthsByName[name] ?? [720, 1280];
-  return widths
-    .map((w) => `${w === 1280 ? src : src.replace(/\.webp$/, `-${w}.webp`)} ${w}w`)
-    .join(", ");
+function slideFiles(src: string) {
+  const base = src.replace(/\.webp$/, "");
+  const widths = widthsByName[base.split("/").pop()!] ?? [1080, 2560];
+  const large = Math.max(...widths);
+  const phone = widths.includes(1080) ? 1080 : Math.min(...widths);
+  return { large: `${base}-${large}.webp`, phone: `${base}-${phone}.webp`, width: large, height: Math.round((large * 9) / 16) };
 }
 
 /**
@@ -42,17 +44,13 @@ export function CrossfadeImageSlideshow({ images, alt, className, paused = false
   const [active, setActive] = useState(0);
   const [previous, setPrevious] = useState<number | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
-  // The 2nd and 3rd images are only added once the page has settled, so they never
-  // compete with the first paint (they are needed 5 seconds later at the earliest).
+  // Every image is in the page from the start (the 2nd and 3rd load lazily, at low priority),
+  // so the crossfade works the same on phones, tablets and desktops.
   const [primed, setPrimed] = useState(false);
 
   useEffect(() => {
     if (paused) return;
-    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-    const t = setTimeout(() => {
-      if (w.requestIdleCallback) w.requestIdleCallback(() => setPrimed(true), { timeout: 2000 });
-      else setPrimed(true);
-    }, 1500);
+    const t = setTimeout(() => setPrimed(true), 1000);
     return () => clearTimeout(t);
   }, [paused]);
 
@@ -99,28 +97,28 @@ export function CrossfadeImageSlideshow({ images, alt, className, paused = false
       {images.map((src, index) => {
         const isActive = index === shown;
         const isPrevious = index === previous && !isActive;
-        if (index !== 0 && !primed && !isActive) return null;
+        const files = slideFiles(src);
         return (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={src}
-            src={src}
-            srcSet={slideSrcSet(src)}
-            // The slide is as wide as the page container: up to 1552 px (1680 minus padding).
-            sizes="(min-width: 1680px) 1552px, (min-width: 1280px) calc(100vw - 96px), (min-width: 640px) calc(100vw - 64px), calc(100vw - 32px)"
-            alt={isActive ? alt : ""}
-            aria-hidden={isActive ? undefined : true}
-            width={1280}
-            height={720}
-            loading="lazy"
-            decoding="async"
-            className="absolute inset-0 size-full object-cover object-center"
-            style={{
-              opacity: isActive || isPrevious ? 1 : 0,
-              zIndex: isActive ? 2 : isPrevious ? 1 : 0,
-              transition: isActive ? `opacity ${FADE_DURATION}ms ease-in-out` : "none",
-            }}
-          />
+          <picture key={src}>
+            <source media="(min-width: 768px)" srcSet={files.large} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={files.phone}
+              alt={isActive ? alt : ""}
+              aria-hidden={isActive ? undefined : true}
+              width={files.width}
+              height={files.height}
+              loading={index === 0 ? "eager" : "lazy"}
+              fetchPriority={index === 0 ? "auto" : "low"}
+              decoding="async"
+              className="absolute inset-0 size-full object-cover object-center"
+              style={{
+                opacity: isActive || isPrevious ? 1 : 0,
+                zIndex: isActive ? 2 : isPrevious ? 1 : 0,
+                transition: isActive ? `opacity ${FADE_DURATION}ms ease-in-out` : "none",
+              }}
+            />
+          </picture>
         );
       })}
 

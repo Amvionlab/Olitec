@@ -254,7 +254,20 @@ export function HelpCard({ phones, children }: { phones: readonly string[]; chil
   );
 }
 
-const dawnRings = [260, 380, 520, 680];
+/**
+ * Picture 6b (1800 x 560) measured pixel by pixel: the dawn is an ellipse 1300 x 660 px centred at
+ * 80% across, 80 px below the band, with these colour stops (mean error 1.5 of 255 against the file).
+ * Every size is a share of the band width so it looks the same on any screen.
+ */
+const DAWN_DESKTOP =
+  "radial-gradient(ellipse 72.22vw 36.67vw at 80% calc(100% + 4.44vw), #FDBF65 12.3%, #F8A249 18.3%, #F58C34 24.4%, #E97840 30.5%, #D75A52 36.5%, #BD4F59 42.6%, #793969 48.6%, #64336C 54.7%, #482E61 60.8%, #2D2957 66.8%, #252753 72.9%, #23264D 78.9%, #1F2444 85%, #1C223C 91.1%, #161E2C 100%)";
+/** Picture 14, option B (mobile card): the same dawn, centred at the bottom, measured on the card. */
+const DAWN_MOBILE =
+  "radial-gradient(ellipse calc(var(--cw) * 1.33) calc(var(--cw) * 0.84) at 50% calc(100% + var(--cw) * 0.174), #FBB45A 12%, #F79A42 22.2%, #F38A35 28%, #E16B47 33.9%, #D45754 39.8%, #984362 45.6%, #68346E 51.5%, #533065 57.3%, #322A59 63.2%, #252753 69%, #1F2444 80%, #161E2C 92%)";
+/** Rings in 6b: centred 27.8% of the width below the band, radii 626, 749, 920 and 1098 of 1800 px. */
+const dawnRingsDesktop = [34.8, 41.6, 51.1, 61];
+/** Rings in picture 14 (card 489 px wide): centred below the card, radii as shares of the card width. */
+const dawnRingsMobile = [0.62, 0.86, 1.12];
 
 /**
  * "Have an application in mind?" band, Item M7 Option B "Dawn sky" (pictures 6b and 14 of the
@@ -281,27 +294,34 @@ export function CtaPanel({
   }
 
   return (
-    <section className="bg-white px-4 pb-4 sm:px-8 md:p-0" aria-label={title}>
-    <div className="relative isolate overflow-hidden rounded-[28px] bg-[#161E2C] pb-[150px] pt-12 md:rounded-none md:pb-24 md:pt-20 xl:pb-28 xl:pt-24">
-      {/* Dawn sky: the sunrise glow never fades orange straight into navy (indigo and plum between). */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_500px_at_50%_116%,#FFD27E_0%,#F58C34_15%,#D65854_30%,#68346E_46%,#262854_63%,#161E2C_80%)] md:bg-[radial-gradient(circle_860px_at_80%_120%,#FFD27E_0%,#F58C34_12%,#D65854_26%,#68346E_40%,#262854_56%,#161E2C_74%)]"
-      />
-      <svg
-        aria-hidden
-        className="pointer-events-none absolute bottom-0 left-1/2 -z-10 h-[700px] w-[1400px] -translate-x-1/2 translate-y-[52%] md:left-[80%] md:translate-y-[60%]"
-        viewBox="-700 -350 1400 700"
-        fill="none"
-      >
-        {dawnRings.map((r, i) => (
-          <circle key={r} r={r} stroke="#FFFFFF" strokeOpacity={0.16 - i * 0.03} strokeWidth="1" />
-        ))}
-      </svg>
+    <section
+      className="bg-white px-4 pb-4 [--cw:calc(100vw-32px)] sm:px-8 sm:[--cw:calc(100vw-64px)] md:p-0"
+      aria-label={title}
+    >
+    <div className="relative isolate overflow-hidden rounded-[28px] bg-[#161E2C] pb-[150px] pt-12 md:flex md:min-h-[31.11vw] md:items-center md:rounded-none md:py-16">
+      {/* Item M7, option B "Dawn sky" (6b on desktop, 14 on mobile), colours taken from the files. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 md:hidden" style={{ backgroundImage: DAWN_MOBILE }} />
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 hidden md:block" style={{ backgroundImage: DAWN_DESKTOP }} />
+      {dawnRingsDesktop.map((r) => (
+        <span
+          key={r}
+          aria-hidden
+          className="pointer-events-none absolute -z-10 hidden -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#FFD69C]/20 md:block"
+          style={{ left: "80%", top: "calc(100% + 27.8vw)", width: `${r * 2}vw`, height: `${r * 2}vw` }}
+        />
+      ))}
+      {dawnRingsMobile.map((r) => (
+        <span
+          key={r}
+          aria-hidden
+          className="pointer-events-none absolute -z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#FFD69C]/[0.18] md:hidden"
+          style={{ left: "50%", top: "calc(100% + var(--cw) * 0.174)", width: `calc(var(--cw) * ${r * 2})`, height: `calc(var(--cw) * ${r * 2})` }}
+        />
+      ))}
 
       <div className="relative z-10 mx-auto max-w-[1440px] px-5 sm:px-10 xl:px-[88px]">
         <div className="flex flex-col items-center text-center">
-          <h2 className="text-[34px] font-bold leading-[1.18] text-white sm:text-[44px] md:whitespace-nowrap xl:text-[52px]">
+          <h2 className="text-[30px] font-medium leading-[1.2] tracking-[-0.01em] text-white sm:text-[40px] md:whitespace-nowrap md:text-[max(40px,3.56vw)]">
             {accent ? (
               <>
                 <span className="block md:inline">{beforeAccent.trim()}</span>{" "}
@@ -311,14 +331,14 @@ export function CtaPanel({
               title
             )}
           </h2>
-          <p className="mt-4 max-w-[600px] text-[15px] font-normal leading-relaxed text-white/80 sm:text-base xl:text-lg">
+          <p className="mt-4 max-w-[600px] text-[15px] font-normal leading-relaxed text-white/85 sm:text-base md:mt-[1.6vw] md:max-w-none md:text-[max(16px,1.33vw)]">
             {body}
           </p>
 
-          <div className="mt-8 flex w-full max-w-[420px] flex-col gap-3.5 md:w-auto md:max-w-none md:flex-row-reverse md:gap-5">
+          <div className="mt-8 flex w-full max-w-[420px] flex-col gap-3.5 md:mt-[2.9vw] md:w-auto md:max-w-none md:flex-row-reverse md:gap-[2.2vw]">
             <Link
               href={primary.href}
-              className="inline-flex h-[52px] w-full items-center justify-between gap-4 rounded-full bg-gradient-to-r from-[#E8962C] to-[#F3BE48] pl-7 pr-2 text-[15px] font-bold text-[#161E2C] shadow-[0_8px_22px_rgb(232_150_44/0.3)] transition hover:brightness-105 active:scale-[0.98] md:w-auto md:min-w-[250px]"
+              className="inline-flex h-[52px] w-full items-center justify-between gap-4 rounded-full bg-gradient-to-r from-[#E8962C] to-[#F3BE48] pl-7 pr-2 text-[15px] font-bold text-[#161E2C] shadow-[0_8px_22px_rgb(232_150_44/0.3)] transition hover:brightness-105 active:scale-[0.98] md:h-[max(52px,4.1vw)] md:w-[max(250px,18.9vw)] md:text-[max(15px,1.2vw)]"
             >
               <span>{primary.label}</span>
               <span className="flex size-9 items-center justify-center rounded-full bg-white text-[#161E2C]">
@@ -330,7 +350,7 @@ export function CtaPanel({
             {secondary && (
               <Link
                 href={secondary.href}
-                className="inline-flex h-[52px] w-full items-center justify-center rounded-full border-[1.5px] border-white/85 bg-transparent px-8 text-[15px] font-semibold text-white transition hover:bg-white hover:text-[#161E2C] active:scale-[0.98] md:w-auto md:min-w-[220px]"
+                className="inline-flex h-[52px] w-full items-center justify-center rounded-full border-[1.5px] border-white/85 bg-transparent px-8 text-[15px] font-semibold text-white transition hover:bg-white hover:text-[#161E2C] active:scale-[0.98] md:h-[max(52px,4.1vw)] md:w-[max(220px,18.9vw)] md:text-[max(15px,1.2vw)]"
               >
                 {secondary.label}
               </Link>

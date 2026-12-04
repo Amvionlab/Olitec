@@ -9,13 +9,15 @@
  *   19a / ground-mount-1, 19b / ground-mount-2, 19c / ground-mount-3   Ground-mount EPC
  *   20a / turnkey-1,      20b / turnkey-2,      20c / turnkey-3        Turnkey solutions
  *   storage-1, storage-2, storage-3                                    Inverters and storage (after approval)
- *   1-olitec-banner-image-corrected / hero-banner                      Home banner
+ *   2-olitec-banner-image-with-tint / hero-banner                      Home banner (desktop)
  *
- * Every image is written as WebP at 720, 1280, 1920 and 2560 px wide (never wider than its
- * source), each kept to about 300–500 KB, and the widths made are recorded in
- * src/content/slide-images.json so the page offers exactly those sizes in its srcset.
+ * Slides (3 December review): WebP at 2560 px for large and Retina screens and 1080 px for
+ * phones, resized straight from Olitec's file with no other change (no crop, colour or
+ * sharpening), at the highest quality that stays near 500 KB. The widths made are recorded in
+ * src/content/slide-images.json.
+ * Banner: Olitec's file is copied byte for byte (2576 x 1030), never re-encoded.
  */
-import { readdir, writeFile, readFile, stat } from "node:fs/promises";
+import { readdir, writeFile, readFile, stat, copyFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
@@ -25,7 +27,7 @@ const slidesOut = path.join(root, "public/images/business-lines");
 const heroOut = path.join(root, "public/images/legacy");
 const manifestPath = path.join(root, "src/content/slide-images.json");
 
-const SLIDE_WIDTHS = [720, 1280, 1920, 2560];
+const SLIDE_WIDTHS = [1080, 2560];
 const MAX_BYTES = 500 * 1024;
 
 const aliases = {
@@ -35,7 +37,7 @@ const aliases = {
   "20a": "turnkey-1",
   "20b": "turnkey-2",
   "20c": "turnkey-3",
-  "1-olitec-banner-image-corrected": "hero-banner",
+  "2-olitec-banner-image-with-tint": "hero-banner",
 };
 const slideNames = new Set([
   "ground-mount-1", "ground-mount-2", "ground-mount-3",
@@ -43,35 +45,22 @@ const slideNames = new Set([
   "storage-1", "storage-2", "storage-3",
 ]);
 
-/** File name for one width: the 1280 px file keeps the plain name the site has always used. */
 function slideFile(name, width) {
-  return width === 1280 ? `${name}.webp` : `${name}-${width}.webp`;
+  return `${name}-${width}.webp`;
 }
 
 /**
- * Highest WebP quality from the list that stays under the size cap. Drone photos with heavy
- * sensor grain (fine gravel, long panel rows) stay above the cap even at low quality, and low
- * quality makes them blocky; for those, a very light softening (0.7 px) removes the grain the
- * encoder was spending its bytes on, and the image is encoded again from quality 80 down.
+ * Highest WebP quality from the list that stays under the size cap; if none does, the lowest
+ * quality in the list is kept. The picture itself is never altered (no blur or sharpening).
  */
-async function encode(input, width, height, qualities = [85, 82, 78, 74, 70]) {
-  let pipeline = sharp(input).rotate();
-  pipeline = height
-    ? pipeline.resize(width, height, { fit: "cover", position: "centre" })
-    : pipeline.resize({ width, withoutEnlargement: true });
-  const resized = await pipeline.toBuffer();
-  const tryQualities = async (source, list) => {
-    let out;
-    for (const quality of list) {
-      out = await sharp(source).webp({ quality, effort: 6, smartSubsample: true }).toBuffer();
-      if (out.length <= MAX_BYTES) break;
-    }
-    return out;
-  };
-  const out = await tryQualities(resized, qualities);
-  if (out.length <= MAX_BYTES) return out;
-  const softened = await sharp(resized).blur(0.7).toBuffer();
-  return tryQualities(softened, [80, 77, 74, 70, 66, 62]);
+async function encode(input, width, qualities = [86, 84, 82, 80, 78, 76, 74, 72]) {
+  const resized = await sharp(input).rotate().resize({ width, withoutEnlargement: true }).toBuffer();
+  let out;
+  for (const quality of qualities) {
+    out = await sharp(resized).webp({ quality, effort: 6, smartSubsample: true }).toBuffer();
+    if (out.length <= MAX_BYTES) break;
+  }
+  return out;
 }
 
 async function main() {
@@ -92,12 +81,9 @@ async function main() {
     const { width: srcWidth = 0, height: srcHeight = 0 } = await sharp(input).metadata();
 
     if (name === "hero-banner") {
-      for (const width of [1600, 2576]) {
-        // Flat illustration: a high quality keeps the lines and text crisp and is still small.
-        const buf = await encode(input, Math.min(width, srcWidth), undefined, [94, 90, 85]);
-        await writeFile(path.join(heroOut, `hero-banner-${width}.webp`), buf);
-        console.log(`hero-banner-${width}.webp  ${Math.round(buf.length / 1024)} KB`);
-      }
+      const ext = path.extname(file).toLowerCase().replace(".jpeg", ".jpg");
+      await copyFile(input, path.join(heroOut, `hero-banner-${srcWidth}${ext}`));
+      console.log(`hero-banner-${srcWidth}${ext}  copied unchanged`);
       continue;
     }
     if (!slideNames.has(name)) {
@@ -105,13 +91,12 @@ async function main() {
       continue;
     }
 
-    // Slides are shown 16:9; anything else is centre-cropped to 16:9.
     const widths = SLIDE_WIDTHS.filter((w) => w <= srcWidth);
-    if (srcWidth > 0 && !widths.includes(srcWidth) && srcWidth < 2560) widths.push(srcWidth);
+    if (srcWidth > 0 && srcWidth < 2560 && !widths.includes(srcWidth)) widths.push(srcWidth);
     widths.sort((a, b) => a - b);
-    const ratioOff = Math.abs(srcWidth / srcHeight - 16 / 9) > 0.01;
+    if (Math.abs(srcWidth / srcHeight - 16 / 9) > 0.01) console.warn(`${file} is not 16:9; it is used as supplied.`);
     for (const width of widths) {
-      const buf = await encode(input, width, ratioOff ? Math.round((width * 9) / 16) : undefined);
+      const buf = await encode(input, width);
       await writeFile(path.join(slidesOut, slideFile(name, width)), buf);
       console.log(`${slideFile(name, width)}  ${Math.round(buf.length / 1024)} KB`);
     }

@@ -50,16 +50,14 @@ export default function HomePage() {
       <link
         rel="preload"
         as="image"
-        href="/images/legacy/hero-banner-mobile.webp"
+        href="/images/legacy/hero-banner-mobile-1440.webp"
         media="(max-width: 767px)"
         fetchPriority="high"
       />
       <link
         rel="preload"
         as="image"
-        href="/images/legacy/hero-banner-1600.webp"
-        imageSrcSet="/images/legacy/hero-banner-1600.webp 1600w, /images/legacy/hero-banner-2576.webp 2576w"
-        imageSizes="(min-width: 1640px) 1640px, 100vw"
+        href="/images/legacy/hero-banner-2576.jpg"
         media="(min-width: 768px)"
         fetchPriority="high"
       />
