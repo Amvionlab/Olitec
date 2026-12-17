@@ -9,6 +9,8 @@ import { supportRoutes } from "./support.routes.js";
 import { warrantyRegistrationRoutes } from "./warranty-registration.routes.js";
 import { warrantyRoutes } from "./warranty.routes.js";
 import { publicInquiryRoutes, adminInquiryRoutes } from "./inquiry.routes.js";
+import { locationRoutes } from "./location.routes.js";
+import { adminWarrantyRequestRoutes, publicWarrantyRequestRoutes, qrRoutes } from "./warranty-request.routes.js";
 
 /** Registers every API group under the /api prefix (set in app.ts). */
 export const apiRoutes: FastifyPluginAsync = async (app) => {
@@ -23,4 +25,8 @@ export const apiRoutes: FastifyPluginAsync = async (app) => {
   await app.register(supportRoutes, { prefix: "/support" });
   await app.register(serviceRequestRoutes, { prefix: "/service-requests" });
   await app.register(warrantyRegistrationRoutes, { prefix: "/warranty-registrations" });
+  await app.register(publicWarrantyRequestRoutes, { prefix: "/warranty-registrations" });
+  await app.register(adminWarrantyRequestRoutes, { prefix: "/admin" });
+  await app.register(locationRoutes, { prefix: "/locations" });
+  await app.register(qrRoutes, { prefix: "/qr" });
 };

@@ -155,7 +155,7 @@ function toSupportRequest(row: Row): SupportRequest {
 
 export const mysqlProductRepository: ProductRepository = {
   async findAll({ category, q }) {
-    const conditions = ["is_active = TRUE"];
+    const conditions = ["is_active = TRUE", "COALESCE(show_on_website, 1) = 1"];
     const params: unknown[] = [];
     if (category) {
       conditions.push("category = ?");
@@ -174,7 +174,7 @@ export const mysqlProductRepository: ProductRepository = {
   },
 
   async findBySlug(slug) {
-    const row = await queryOne<Row>("SELECT * FROM products WHERE slug = ? AND is_active = TRUE", [slug]);
+    const row = await queryOne<Row>("SELECT * FROM products WHERE slug = ? AND is_active = TRUE AND COALESCE(show_on_website, 1) = 1", [slug]);
     return row && toProduct(row);
   },
 };
@@ -359,72 +359,35 @@ export const mysqlWarrantyRegistrationRepository: WarrantyRegistrationRepository
 
     let row = await queryOne<Row>(sql, params);
 
-    // Fallback: If not yet submitted via form, match against master serial_numbers registry
+    // Submitted on the registration form but not yet confirmed by the admin.
     if (!row) {
-      const snRow = await queryOne<Row>(
-        `SELECT sn.*, p.name AS product_name, p.model_number AS product_model, p.capacity, p.price_inr AS mrp, p.warranty_months, sb.production_month
-         FROM serial_numbers sn
-         JOIN products p ON sn.product_id = p.id
-         LEFT JOIN serial_number_batches sb ON sn.batch_id = sb.id
-         WHERE UPPER(sn.serial_number) = ? LIMIT 1`,
-        [serial],
-      );
-
-      if (snRow) {
-        const pDate = isoDate(snRow.purchase_date) || (snRow.production_month ? `${snRow.production_month}-15` : null) || isoDate(snRow.created_at) || new Date().toISOString().slice(0, 10);
-        const wm = Number(snRow.warranty_months) || 12;
-        const endDateObj = new Date(`${pDate}T00:00:00Z`);
-        endDateObj.setUTCMonth(endDateObj.getUTCMonth() + wm);
-        endDateObj.setUTCDate(endDateObj.getUTCDate() - 1);
-        const endDate = endDateObj.toISOString().slice(0, 10);
-        const wn = `WR-${100000 + Number(snRow.id) * 17}`;
-
-        // Auto-persist in warranties table
-        try {
-          await execute(
-            `INSERT INTO warranties (
-               warranty_number, customer_name, email, mobile,
-               installation_address, product_id, product_model, serial_number,
-               purchase_date, installation_date, dealer_name, dealer_contact,
-               status, start_date, end_date, admin_remark, reviewed_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, NOW())`,
-            [
-              wn,
-              "Registered Customer",
-              "customer@olitec.in",
-              "1800-123-4567",
-              "Olitec Certified Installation Site",
-              snRow.product_id,
-              snRow.product_model,
-              snRow.serial_number,
-              pDate,
-              pDate,
-              "Authorized Olitec Partner",
-              "1800-123-4567",
-              pDate,
-              endDate,
-              "Auto-verified hardware serial against production master",
-            ],
-          );
-        } catch {}
-
+      const pending = await queryOne<Row>(
+        `SELECT r.*, i.serial_number, i.product_model, p.name AS product_name, p.capacity, p.warranty_months
+           FROM warranty_request_items i
+           JOIN warranty_requests r ON r.id = i.request_id
+           LEFT JOIN products p ON p.id = i.product_id
+          WHERE i.serial_key = ? AND r.status = 'pending'
+          ${mobile?.replace(/\D/g, "") ? "AND r.mobile = ?" : ""}
+          LIMIT 1`,
+        mobile?.replace(/\D/g, "") ? [serial, mobile.replace(/\D/g, "")] : [serial],
+      ).catch(() => undefined);
+      if (pending) {
         return {
-          warrantyNumber: wn,
-          model: snRow.product_model,
-          productName: snRow.product_name || snRow.product_model,
-          capacity: snRow.capacity || "",
-          mrp: Number(snRow.mrp) || 0,
-          warrantyMonths: wm,
-          serialNumber: snRow.serial_number,
-          customerName: "Registered Customer",
-          mobile: "1800-123-4567",
-          installationAddress: "Olitec Certified Installation Site",
-          dealerName: "Authorized Olitec Partner",
-          purchaseDate: pDate,
-          installationDate: pDate,
-          registeredOn: iso(snRow.created_at) || new Date().toISOString(),
-          validUntil: endDate,
-          status: "Active" as const,
+          warrantyNumber: pending.request_number,
+          model: pending.product_model,
+          productName: pending.product_name || pending.product_model,
+          capacity: pending.capacity || "",
+          warrantyMonths: Number(pending.warranty_months) || undefined,
+          serialNumber: pending.serial_number,
+          customerName: pending.customer_name,
+          mobile: pending.mobile,
+          installationAddress: `${pending.address}, ${pending.city}, ${pending.state} - ${pending.pincode}`,
+          dealerName: pending.installer_name,
+          purchaseDate: null,
+          installationDate: isoDate(pending.installation_date),
+          registeredOn: iso(pending.created_at)!,
+          validUntil: null,
+          status: "Pending" as const,
         };
       }
     }

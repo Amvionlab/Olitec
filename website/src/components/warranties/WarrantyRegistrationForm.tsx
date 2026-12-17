@@ -1,126 +1,62 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import {
-  CheckCircle2,
-  ShieldCheck,
-  RefreshCw,
-  Eye,
-  EyeOff,
-  ArrowRight,
-  User,
-  Package,
-  ShoppingBag,
-  FileText,
-  Check,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, Clock3, Loader2, Plus, Trash2, X } from "lucide-react";
 
-import { apiPost, fileToUpload } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { fetchActiveProducts, type ApiProductItem } from "@/services/products";
-import { getStoredUser, register, sendRegistrationOtp, type UserProfile } from "@/services/auth";
-import { DownloadWarrantyPdfButton } from "./DownloadWarrantyPdfButton";
-import type { WarrantyCertificateData } from "@/lib/warranty-certificate-pdf";
+import { validateEmail, validateMobile, validateName } from "@/lib/validation";
 import {
-  INVOICE_ACCEPTED_TYPES,
-  INVOICE_MAX_BYTES,
-  validateEmail,
-  validateMobile,
-  validateName,
-  validateNewPassword,
-  validateRequired,
-} from "@/lib/validation";
+  getPincode,
+  getStatePincodes,
+  getStates,
+  lookupSerial,
+  preparePhoto,
+  submitWarrantyRegistration,
+  type AddressValue,
+  type SerialProduct,
+  type WarrantyRegistrationResult,
+} from "@/services/warranty-registration";
 
-type TextFieldName =
-  | "customerName"
-  | "email"
-  | "mobile"
-  | "installationAddress"
-  | "productModel"
-  | "serialNumber"
-  | "purchaseDate"
-  | "installationDate"
-  | "dealerName"
-  | "dealerContact";
-type FileFieldName = "invoice" | "installationDocument";
-type FieldName = TextFieldName | FileFieldName;
+/**
+ * Warranty registration (Olitec web support sheet, December 2026):
+ *  1. Customer details: name, phone, email, install address (State → Pincode → City, then address).
+ *  2. Products: serial numbers (one line each); product type and model come from Olitec's serial records.
+ *  3. Installation: date within the last 60 days, installer (EPC contractor), contact and address.
+ *  4. Documents: one installation photo and a photo of each serial-number label.
+ * The registration is saved as Pending; Olitec confirms it and the warranty then starts.
+ */
 
-type Values = Record<TextFieldName, string>;
-type Files = Record<FileFieldName, File | null>;
-type Errors = Partial<Record<FieldName, string>>;
+const WINDOW_DAYS = 60;
+const MAX_UNITS = 10;
+const PHOTO_MAX_BYTES = 15 * 1024 * 1024; // before the in-browser resize
 
-const emptyValues: Values = {
-  customerName: "",
-  email: "",
-  mobile: "",
-  installationAddress: "",
-  productModel: "",
-  serialNumber: "",
-  purchaseDate: "",
-  installationDate: "",
-  dealerName: "",
-  dealerContact: "",
-};
+const steps = [
+  { title: "Customer Details", description: "Your contact details and install address" },
+  { title: "Product Registration", description: "Serial numbers of the installed products" },
+  { title: "Installation Details", description: "When and by whom the system was installed" },
+  { title: "Document Upload", description: "Installation and serial-number photos" },
+];
 
-/** Field order, used to focus the first invalid field. */
-const fieldOrder: FieldName[] = [...(Object.keys(emptyValues) as TextFieldName[]), "invoice", "installationDocument"];
+const emptyAddress: AddressValue = { state: "", pincode: "", city: "", address: "" };
 
-function validateDocument(file: File | null, label: string): string | undefined {
-  if (!file) return `Upload the ${label.toLowerCase()}.`;
-  if (!INVOICE_ACCEPTED_TYPES.includes(file.type)) return `${label} must be a PDF, JPG or PNG file.`;
-  if (file.size > INVOICE_MAX_BYTES) return `${label} must be 5 MB or smaller.`;
-  return undefined;
+interface UnitRow {
+  key: number;
+  serial: string;
+  status: "idle" | "checking" | "valid" | "invalid";
+  message?: string;
+  product?: SerialProduct;
+  photo: File | null;
 }
 
-function validate(values: Values, files: Files, today: string): Errors {
-  const dealerDigits = values.dealerContact.replace(/\D/g, "");
-  return {
-    customerName: validateName(values.customerName),
-    email: validateEmail(values.email),
-    mobile: validateMobile(values.mobile),
-    installationAddress: !values.installationAddress.trim()
-      ? "Installation address is required."
-      : values.installationAddress.trim().length < 10
-        ? "Enter the complete installation address."
-        : undefined,
-    productModel: validateRequired(values.productModel, "Product model"),
-    serialNumber: !values.serialNumber.trim()
-      ? "Serial number is required."
-      : /^[A-Za-z0-9-]{6,30}$/.test(values.serialNumber.trim())
-        ? undefined
-        : "Serial number must be 6–30 letters, numbers or hyphens.",
-    purchaseDate: !values.purchaseDate
-      ? "Purchase date is required."
-      : values.purchaseDate > today
-        ? "Purchase date cannot be in the future."
-        : undefined,
-    installationDate: !values.installationDate
-      ? "Installation date is required."
-      : values.installationDate > today
-        ? "Installation date cannot be in the future."
-        : values.purchaseDate && values.installationDate < values.purchaseDate
-          ? "Installation date cannot be before the purchase date."
-          : undefined,
-    dealerName: validateRequired(values.dealerName, "Purchased from"),
-    dealerContact: dealerDigits && (dealerDigits.length < 8 || dealerDigits.length > 15) ? "Enter a valid contact number." : undefined,
-    invoice: validateDocument(files.invoice, "Purchase invoice"),
-    installationDocument: validateDocument(files.installationDocument, "Installation document"),
-  };
-}
+type Errors = Record<string, string | undefined>;
 
 const inputClass =
-  "block w-full rounded-[12px] border bg-white px-4 text-[15px] text-ink placeholder:text-muted/70 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100";
+  "block h-11 w-full rounded-[12px] border bg-white px-4 text-[15px] text-ink placeholder:text-muted/70 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:bg-slate-50 disabled:text-slate-400";
 
-function Field({
-  id,
-  label,
-  required,
-  error,
-  hint,
-  className,
-  children,
-}: {
+const istDate = (offsetDays = 0) => new Date(Date.now() + 5.5 * 3600e3 + offsetDays * 86400e3).toISOString().slice(0, 10);
+
+function Field({ id, label, required, error, hint, className, children }: {
   id: string;
   label: string;
   required?: boolean;
@@ -137,9 +73,7 @@ function Field({
       </label>
       {children}
       {error ? (
-        <p id={`${id}-error`} className="mt-1.5 text-xs text-red-600">
-          {error}
-        </p>
+        <p id={`${id}-error`} className="mt-1.5 text-xs text-red-600">{error}</p>
       ) : (
         hint && <p className="mt-1.5 text-xs text-muted">{hint}</p>
       )}
@@ -147,386 +81,321 @@ function Field({
   );
 }
 
-function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="mb-6 border-b border-[#e6e6e6] pb-4 text-lg font-semibold text-black">{children}</h2>;
-}
+const border = (error?: string) => (error ? "border-red-500" : "border-[#b7b7b7]");
 
-/** Public warranty registration (no account needed). Saved through POST /api/warranty-registrations. */
-export function WarrantyRegistrationForm({ defaultProductModel = "" }: { defaultProductModel?: string }) {
-  const [currentStep, setCurrentStep] = useState(1);
-
-const steps = [
-  {
-    number: 1,
-    title: "Customer Details",
-    description: "Your personal information",
-  },
-  {
-    number: 2,
-    title: "Product Details",
-    description: "Product and serial number",
-  },
-  {
-    number: 3,
-    title: "Purchase Details",
-    description: "Purchase and seller information",
-  },
-  {
-    number: 4,
-    title: "Documents",
-    description: "Upload required documents",
-  },
-];
-  const formRef = useRef<HTMLFormElement>(null);
-  const [products, setProducts] = useState<ApiProductItem[]>([]);
-  const [isCustomModel, setIsCustomModel] = useState(false);
-  const [values, setValues] = useState<Values>({ ...emptyValues, productModel: defaultProductModel });
-
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-
-  // Auto-signup state for guests registering warranty
-  const [signupPassword, setSignupPassword] = useState("");
-  const [signupConfirmPassword, setSignupConfirmPassword] = useState("");
-  const [signupOtp, setSignupOtp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpLoading, setOtpLoading] = useState(false);
-  const [otpMsg, setOtpMsg] = useState<string>();
-  const [showPass, setShowPass] = useState(false);
+/** State dropdown → Pincode (searchable, filtered by state) → City dropdown → Address. */
+function AddressFields({ prefix, value, onChange, errors, addressLabel }: {
+  prefix: string;
+  value: AddressValue;
+  onChange: (next: AddressValue) => void;
+  errors: Errors;
+  addressLabel: string;
+}) {
+  const listId = useId();
+  const [states, setStates] = useState<string[]>([]);
+  const [pins, setPins] = useState<string[]>([]);
+  const [cities, setCities] = useState<string[]>([]);
+  const [pinMessage, setPinMessage] = useState<string>();
+  const latest = useRef(value);
+  latest.current = value;
 
   useEffect(() => {
-    fetchActiveProducts().then((items) => {
-      if (items && items.length > 0) setProducts(items);
-    });
-
-    const user = getStoredUser();
-    if (user) {
-      setCurrentUser(user);
-      setValues((v) => ({
-        ...v,
-        customerName: v.customerName || user.name || "",
-        email: v.email || user.email || "",
-        mobile: v.mobile || user.mobile || "",
-        installationAddress:
-          v.installationAddress ||
-          user.city ||
-          (user.state ? `${user.city || ""}, ${user.state}` : ""),
-      }));
-    }
+    getStates().then(setStates).catch(() => setPinMessage("Could not load the state list. Please refresh the page."));
   }, []);
 
-  const [files, setFiles] = useState<Files>({ invoice: null, installationDocument: null });
+  useEffect(() => {
+    setPins([]);
+    if (value.state) getStatePincodes(value.state).then(setPins).catch(() => undefined);
+  }, [value.state]);
+
+  useEffect(() => {
+    setCities([]);
+    setPinMessage(undefined);
+    if (!/^[1-9]\d{5}$/.test(value.pincode)) return;
+    getPincode(value.pincode)
+      .then((info) => {
+        if (latest.current.pincode !== info.pincode) return;
+        if (latest.current.state && info.state !== latest.current.state) {
+          setPinMessage(`Pincode ${info.pincode} is in ${info.state}, not ${latest.current.state}.`);
+          return;
+        }
+        setCities(info.cities);
+        const city = info.cities.includes(latest.current.city) ? latest.current.city : info.cities.length === 1 ? info.cities[0] : "";
+        if (!latest.current.state || city !== latest.current.city) onChange({ ...latest.current, state: info.state, city });
+      })
+      .catch(() => {
+        if (latest.current.pincode === value.pincode) setPinMessage("This pincode is not in the India Post list. Please check it.");
+      });
+    // onChange is a fresh closure each render; the pincode is what matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value.pincode]);
+
+  const err = (k: string) => errors[`${prefix}.${k}`];
+  return (
+    <div className="grid gap-x-5 gap-y-5 sm:grid-cols-3">
+      <Field id={`${prefix}-state`} label="State" required error={err("state")}>
+        <select
+          id={`${prefix}-state`}
+          value={value.state}
+          onChange={(e) => onChange({ state: e.target.value, pincode: "", city: "", address: value.address })}
+          className={cn(inputClass, border(err("state")))}
+        >
+          <option value="">Select state</option>
+          {states.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </Field>
+      <Field id={`${prefix}-pincode`} label="Pincode" required error={err("pincode") || pinMessage} hint={value.state ? "Type or pick from the list" : "Select the state first"}>
+        <input
+          id={`${prefix}-pincode`}
+          list={listId}
+          inputMode="numeric"
+          autoComplete="postal-code"
+          maxLength={6}
+          placeholder="6-digit pincode"
+          value={value.pincode}
+          disabled={!value.state}
+          onChange={(e) => onChange({ ...value, pincode: e.target.value.replace(/\D/g, "").slice(0, 6), city: "" })}
+          className={cn(inputClass, border(err("pincode") || pinMessage))}
+        />
+        <datalist id={listId}>{pins.map((p) => <option key={p} value={p} />)}</datalist>
+      </Field>
+      <Field id={`${prefix}-city`} label="City" required error={err("city")}>
+        <select
+          id={`${prefix}-city`}
+          value={value.city}
+          disabled={!cities.length}
+          onChange={(e) => onChange({ ...value, city: e.target.value })}
+          className={cn(inputClass, border(err("city")))}
+        >
+          <option value="">{cities.length ? "Select city" : "Enter pincode first"}</option>
+          {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </Field>
+      <Field id={`${prefix}-address`} label={addressLabel} required error={err("address")} className="sm:col-span-3">
+        <textarea
+          id={`${prefix}-address`}
+          rows={2}
+          maxLength={500}
+          placeholder="House / building, street, area"
+          value={value.address}
+          onChange={(e) => onChange({ ...value, address: e.target.value })}
+          className={cn(inputClass, "h-auto py-3", border(err("address")))}
+        />
+      </Field>
+    </div>
+  );
+}
+
+function PhotoPicker({ id, file, onChange, error, label }: { id: string; file: File | null; onChange: (f: File | null) => void; error?: string; label: string }) {
+  const [preview, setPreview] = useState<string>();
+  useEffect(() => {
+    if (!file) return setPreview(undefined);
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className={cn(
+          "flex min-h-28 cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed bg-slate-50/60 p-3 transition hover:border-brand-400 hover:bg-brand-50/40",
+          error ? "border-red-400" : "border-slate-300",
+        )}
+      >
+        {preview ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview} alt="" className="size-20 shrink-0 rounded-xl object-cover" />
+        ) : (
+          <span className="flex size-20 shrink-0 items-center justify-center rounded-xl bg-white text-slate-400"><Camera size={28} /></span>
+        )}
+        <span className="min-w-0 text-sm">
+          <span className="block font-semibold text-ink">{label}</span>
+          <span className="block truncate text-xs text-muted">{file ? file.name : "Tap to take or choose a photo (JPG, PNG)"}</span>
+        </span>
+        {file && (
+          <button type="button" onClick={(e) => { e.preventDefault(); onChange(null); }} className="ml-auto rounded-full p-1.5 text-slate-400 hover:bg-white hover:text-red-600" aria-label="Remove photo">
+            <X size={16} />
+          </button>
+        )}
+      </label>
+      <input
+        id={id}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        onChange={(e) => { onChange(e.target.files?.[0] ?? null); e.target.value = ""; }}
+      />
+      {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+export function WarrantyRegistrationForm(_props: { defaultProductModel?: string } = {}) {
+  const [step, setStep] = useState(1);
+  const [customer, setCustomer] = useState({ name: "", mobile: "", email: "" });
+  const [customerAddress, setCustomerAddress] = useState<AddressValue>(emptyAddress);
+  const nextKey = useRef(1);
+  const [units, setUnits] = useState<UnitRow[]>([{ key: 0, serial: "", status: "idle", photo: null }]);
+  const [installation, setInstallation] = useState({ date: "", installer: "", contact: "" });
+  const [installerAddress, setInstallerAddress] = useState<AddressValue>(emptyAddress);
+  const [installationPhoto, setInstallationPhoto] = useState<File | null>(null);
   const [errors, setErrors] = useState<Errors>({});
-  const [serialStatus, setSerialStatus] = useState<
-  "idle" | "checking" | "valid" | "invalid"
->("idle");
-const [serialMessage, setSerialMessage] = useState("");
-const [serialValidated, setSerialValidated] = useState(false);
   const [formError, setFormError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState<{ registrationNumber: string; serialNumber: string; persisted: boolean }>();
-  const [submittedData, setSubmittedData] = useState<WarrantyCertificateData | null>(null);
-  // Reset file inputs after a successful submission (they cannot be cleared through React state).
-  const [formKey, setFormKey] = useState(0);
+  const [done, setDone] = useState<WarrantyRegistrationResult>();
+  const topRef = useRef<HTMLDivElement>(null);
 
-  const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
+  useEffect(() => {
+    if (done) topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [done]);
 
-  function update(field: TextFieldName, value: string) {
-    setValues((v) => ({ ...v, [field]: value }));
-    if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
-  }
-  async function handleSerialValidation() {
-  if (!values.serialNumber.trim() || !values.productModel.trim()) {
-    setSerialStatus("idle");
-    setSerialValidated(false);
-    return;
-  }
-  setSerialStatus("idle");
-  setSerialValidated(false);
-  setSerialMessage("");
-  setSerialStatus("checking");
-  setSerialValidated(false);
-  setSerialMessage("");
+  const today = istDate();
+  const earliest = istDate(-WINDOW_DAYS);
 
-  const result = await apiPost("/warranty-registrations/validate-serial", {
-    serialNumber: values.serialNumber.trim(),
-    productModel: values.productModel.trim(),
-  });
-
-  if (result.ok) {
-    setSerialStatus("valid");
-    setSerialValidated(true);
-    setSerialMessage("Serial number verified successfully.");
-  } else {
-    setSerialStatus("invalid");
-    setSerialValidated(false);
-    setSerialMessage(result.message || "Invalid serial number.");
-  }
-}
-  function updateFile(field: FileFieldName, file: File | null) {
-    setFiles((f) => ({ ...f, [field]: file }));
-    if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
+  function setUnit(key: number, patch: Partial<UnitRow>) {
+    setUnits((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
 
-  async function handleSendWarrantyOtp() {
-    const emailErr = validateEmail(values.email);
-    if (emailErr) {
-      setErrors((e) => ({ ...e, email: emailErr }));
-      setFormError(emailErr);
-      return;
+  async function checkSerial(key: number, raw: string) {
+    const serial = raw.trim().toUpperCase().replace(/\s+/g, "");
+    if (!serial) return setUnit(key, { status: "idle", message: undefined, product: undefined });
+    if (units.some((u) => u.key !== key && u.serial.trim().toUpperCase().replace(/\s+/g, "") === serial)) {
+      return setUnit(key, { status: "invalid", message: "This serial number is already added above.", product: undefined });
     }
-    setOtpLoading(true);
-    setFormError(undefined);
-    const res = await sendRegistrationOtp(values.email.trim(), values.customerName.trim());
-    setOtpLoading(false);
-    if (!res.ok) {
-      setFormError(res.message);
-      return;
-    }
-    setOtpSent(true);
-    setOtpMsg("Verification code sent to " + values.email.trim() + "!");
-  }
-
-  function inputProps(field: TextFieldName) {
-    return {
-      id: field,
-      name: field,
-      value: values[field],
-      "aria-invalid": errors[field] ? true : undefined,
-      "aria-describedby": errors[field] ? `${field}-error` : undefined,
-      className: cn(inputClass, "h-11", errors[field] ? "border-red-500" : "border-[#b7b7b7]"),
-    };
-  }
-
-function validateCurrentStep() {
-  const allErrors = validate(values, files, today);
-
-  const fieldsByStep: Record<number, FieldName[]> = {
-    1: ["customerName", "email", "mobile", "installationAddress"],
-    2: ["productModel", "serialNumber"],
-    3: [
-      "purchaseDate",
-      "installationDate",
-      "dealerName",
-      "dealerContact",
-    ],
-    4: ["invoice", "installationDocument"],
-  };
-
-  const currentFields = fieldsByStep[currentStep];
-  const stepErrors: Errors = {};
-
-  currentFields.forEach((field) => {
-    if (allErrors[field]) {
-      stepErrors[field] = allErrors[field];
-    }
-  });
-
-  setErrors((prev) => ({
-    ...prev,
-    ...stepErrors,
-  }));
-
-  const firstInvalid = currentFields.find(
-    (field) => allErrors[field]
-  );
-
-  if (firstInvalid) {
-    formRef.current
-      ?.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)
-      ?.focus();
-
-    return false;
-  }
-  if (currentStep === 2 && serialStatus === "checking") {
-  setFormError("Serial number verification is in progress. Please wait.");
-  return false;
-}
-  if (currentStep === 2 && !serialValidated) {
-    setFormError(
-      "Please verify a valid serial number before continuing."
+    setUnit(key, { status: "checking", message: undefined, product: undefined });
+    const result = await lookupSerial(serial);
+    setUnits((rows) =>
+      rows.map((r) => {
+        if (r.key !== key || r.serial.trim().toUpperCase().replace(/\s+/g, "") !== serial) return r;
+        return result.ok
+          ? { ...r, serial: result.data.serialNumber, status: "valid", product: result.data, message: undefined }
+          : { ...r, status: "invalid", product: undefined, message: result.message };
+      }),
     );
-    return false;
-  }
-if (currentStep === 4 && !currentUser) {
-  const passErr = validateNewPassword(signupPassword);
-
-  if (passErr) {
-    setFormError(passErr);
-    return false;
   }
 
-  if (signupPassword !== signupConfirmPassword) {
-    setFormError("Passwords do not match.");
-    return false;
+  function validateAddress(prefix: string, a: AddressValue, e: Errors) {
+    if (!a.state) e[`${prefix}.state`] = "Select the state.";
+    if (!/^[1-9]\d{5}$/.test(a.pincode)) e[`${prefix}.pincode`] = "Enter a 6-digit pincode.";
+    if (!a.city) e[`${prefix}.city`] = "Select the city.";
+    if (a.address.trim().length < 5) e[`${prefix}.address`] = "Enter the full address.";
   }
 
-  if (!otpSent || signupOtp.trim().length !== 6) {
-    setFormError("Please send OTP and enter the 6-digit verification code.");
-    return false;
-  }
-}
-  setFormError(undefined);
-  return true;
-}
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFormError(undefined);
-    const nextErrors = validate(values, files, today);
-    setErrors(nextErrors);
-    if (!serialValidated) {
-  setFormError("Please verify a valid serial number before submitting.");
-  return;
-}
-    const firstInvalid = fieldOrder.find((field) => nextErrors[field]);
-    if (firstInvalid) {
-      formRef.current?.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)?.focus();
-      return;
+  function validateStep(n: number): Errors {
+    const e: Errors = {};
+    if (n === 1) {
+      e.name = validateName(customer.name);
+      e.mobile = validateMobile(customer.mobile);
+      e.email = validateEmail(customer.email);
+      validateAddress("customer", customerAddress, e);
     }
-
-    // If user is not logged in, execute registration with OTP verification first!
-    if (!currentUser) {
-      const passErr = validateNewPassword(signupPassword);
-      if (passErr) {
-        setFormError(passErr);
-        return;
-      }
-      if (signupPassword !== signupConfirmPassword) {
-        setFormError("Passwords do not match.");
-        return;
-      }
-      if (!otpSent) {
-        await handleSendWarrantyOtp();
-        setFormError("We sent a 6-digit verification code to " + values.email + ". Please enter it below to complete registration.");
-        return;
-      }
-      if (!signupOtp || signupOtp.trim().length !== 6) {
-        setFormError("Please enter the 6-digit email verification code.");
-        return;
-      }
-
-      setSubmitting(true);
-      const regRes = await register({
-        name: values.customerName.trim(),
-        email: values.email.trim(),
-        mobile: values.mobile.replace(/\D/g, ""),
-        password: signupPassword,
-        otp: signupOtp.trim(),
+    if (n === 2) {
+      units.forEach((u) => {
+        if (!u.serial.trim()) e[`unit.${u.key}`] = "Enter the serial number.";
+        else if (u.status === "checking") e[`unit.${u.key}`] = "Checking this serial number…";
+        else if (u.status !== "valid") e[`unit.${u.key}`] = u.message || "Check this serial number.";
       });
+    }
+    if (n === 3) {
+      if (!installation.date) e.date = "Select the installation date.";
+      else if (installation.date > today) e.date = "Installation date cannot be in the future.";
+      else if (installation.date < earliest) e.date = `Warranty must be registered within ${WINDOW_DAYS} days of installation.`;
+      if (installation.installer.trim().length < 2) e.installer = "Enter the installer / EPC contractor name.";
+      if (!/^\d{10,12}$/.test(installation.contact.replace(/\D/g, ""))) e.contact = "Enter a valid contact number.";
+      validateAddress("installer", installerAddress, e);
+    }
+    if (n === 4) {
+      const checkPhoto = (f: File | null, label: string) =>
+        !f ? `Add the ${label}.` : !f.type.startsWith("image/") ? "Please choose a photo (JPG or PNG)." : f.size > PHOTO_MAX_BYTES ? "This photo is larger than 15 MB." : undefined;
+      e.installationPhoto = checkPhoto(installationPhoto, "installation photo");
+      units.forEach((u) => (e[`photo.${u.key}`] = checkPhoto(u.photo, "serial number photo")));
+    }
+    for (const k of Object.keys(e)) if (!e[k]) delete e[k];
+    return e;
+  }
 
-      if (!regRes.ok) {
-        setSubmitting(false);
-        setFormError(regRes.message);
+  function go(next: number) {
+    if (next > step) {
+      const e = validateStep(step);
+      setErrors(e);
+      if (Object.keys(e).length) {
+        setFormError("Please correct the highlighted fields.");
         return;
       }
-      // User registered & verified!
-      setCurrentUser(regRes.data);
     }
+    setFormError(undefined);
+    setErrors({});
+    setStep(next);
+    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (step < 4) return go(step + 1);
+    for (let n = 1; n <= 4; n++) {
+      const e = validateStep(n);
+      if (Object.keys(e).length) {
+        setErrors(e);
+        setStep(n);
+        setFormError("Please correct the highlighted fields.");
+        return;
+      }
+    }
     setSubmitting(true);
+    setFormError(undefined);
     try {
-      const result = await apiPost<{ registrationNumber: string; serialNumber: string }>("/warranty-registrations", {
-        customerName: values.customerName.trim(),
-        email: values.email.trim(),
-        mobile: values.mobile.replace(/\D/g, ""),
-        installationAddress: values.installationAddress.trim(),
-        productModel: values.productModel.trim(),
-        serialNumber: values.serialNumber.trim(),
-        purchaseDate: values.purchaseDate,
-        installationDate: values.installationDate,
-        dealerName: values.dealerName.trim(),
-        dealerContact: values.dealerContact.trim() || undefined,
-        invoice: await fileToUpload(files.invoice!),
-        installationDocument: await fileToUpload(files.installationDocument!),
+      const items = [];
+      for (const u of units) items.push({ serialNumber: u.serial.trim(), serialPhoto: await preparePhoto(u.photo!) });
+      const result = await submitWarrantyRegistration({
+        customerName: customer.name.trim(),
+        mobile: customer.mobile.replace(/\D/g, ""),
+        email: customer.email.trim(),
+        customerAddress: { ...customerAddress, address: customerAddress.address.trim() },
+        items,
+        installationDate: installation.date,
+        installerName: installation.installer.trim(),
+        installerContact: installation.contact.replace(/\D/g, ""),
+        installerAddress: { ...installerAddress, address: installerAddress.address.trim() },
+        installationPhoto: await preparePhoto(installationPhoto!),
       });
       if (!result.ok) {
-        if (result.code === "CONFLICT") {
-          setErrors((e) => ({ ...e, serialNumber: "A warranty is already registered for this serial number." }));
-        } else {
-          setErrors((e) => ({ ...e, ...result.fields }));
-        }
         setFormError(result.message);
         return;
       }
-      const matchedProduct = products.find((p) => p.model === values.productModel);
-      setSubmittedData({
-        warrantyNumber: result.data.registrationNumber,
-        serialNumber: result.data.serialNumber,
-        customerName: values.customerName.trim(),
-        email: values.email.trim(),
-        mobile: values.mobile.replace(/\D/g, ""),
-        installationAddress: values.installationAddress.trim(),
-        productName: matchedProduct?.name || values.productModel,
-        productModel: values.productModel.trim(),
-        capacity: (matchedProduct as any)?.capacity || "",
-        mrp: matchedProduct?.priceInr || 0,
-        warrantyMonths: matchedProduct?.warrantyMonths || 60,
-        purchaseDate: values.purchaseDate,
-        installationDate: values.installationDate,
-        dealerName: values.dealerName.trim(),
-        dealerContact: values.dealerContact.trim() || undefined,
-        status: "Active",
-      });
-
-      setSubmitted({ ...result.data, persisted: result.persisted !== false });
-      setValues(emptyValues);
-      setFiles({ invoice: null, installationDocument: null });
-      setFormKey((k) => k + 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch {
-      setFormError("We could not read one of the attached files. Please choose it again.");
+      setDone(result.data);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "One of the photos could not be read. Please choose it again.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  if (submitted) {
+  if (done) {
     return (
-      <div role="status" className="space-y-4 text-center py-6">
-        <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 mb-2">
-          <CheckCircle2 size={36} />
+      <div ref={topRef} role="status" className="scroll-mt-28 space-y-4 py-6 text-center">
+        <div className="mx-auto mb-2 flex size-16 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+          <Clock3 size={34} />
         </div>
-        <h2 className="text-2xl font-bold text-slate-900">Warranty Approved & Active!</h2>
-        <p className="text-sm text-slate-600 max-w-md mx-auto">
-          Registration Number: <strong className="text-slate-900 font-mono">{submitted.registrationNumber}</strong> | Serial:{" "}
-          <strong className="text-slate-900 font-mono">{submitted.serialNumber}</strong>. Status:{" "}
-          <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-            <CheckCircle2 size={13} /> Active
-          </span>
+        <h2 className="text-2xl font-bold text-slate-900">Registration received</h2>
+        <p className="mx-auto max-w-md text-sm text-slate-600">
+          Registration number <strong className="font-mono text-slate-900">{done.requestNumber}</strong>. Olitec will check the details and
+          photos and confirm your warranty. We have sent a confirmation to your email.
         </p>
-        <p className="text-xs text-slate-500 max-w-md mx-auto">
-          Hardware serial number has been matched and verified with factory production records. Your warranty is active immediately without manual review.
-        </p>
+        <ul className="mx-auto max-w-md divide-y divide-slate-100 rounded-2xl border border-slate-200 text-left text-sm">
+          {done.items.map((i) => (
+            <li key={i.serialNumber} className="flex items-center justify-between gap-3 px-4 py-2.5">
+              <span className="font-mono text-slate-900">{i.serialNumber}</span>
+              <span className="text-xs text-slate-500">{i.model} · {i.productType}</span>
+            </li>
+          ))}
+        </ul>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
-          {submittedData && (
-            <DownloadWarrantyPdfButton
-              data={submittedData}
-              variant="primary"
-              label="Download Warranty Certificate (PDF)"
-              className="h-11 px-7 rounded-full text-sm font-bold shadow-md"
-            />
-          )}
-          <Link
-            href="/warranties"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-slate-900 px-7 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800"
-          >
-            <span>Go to Your Dashboard</span>
-            <ArrowRight size={16} />
+          <Link href="/warranty-status" className="inline-flex h-11 items-center gap-2 rounded-full bg-slate-900 px-7 text-sm font-bold text-white hover:bg-slate-800">
+            Check warranty status <ArrowRight size={16} />
           </Link>
-          <button
-            type="button"
-            onClick={() => {
-              setSubmitted(undefined);
-              setSubmittedData(null);
-              setSignupPassword("");
-              setSignupConfirmPassword("");
-              setSignupOtp("");
-              setOtpSent(false);
-              setOtpMsg(undefined);
-            }}
-            className="inline-flex h-11 items-center justify-center rounded-full border border-slate-300 bg-white px-7 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 cursor-pointer"
-          >
-            Register Another Product
+          <button type="button" onClick={() => window.location.reload()} className="inline-flex h-11 items-center rounded-full border border-slate-300 bg-white px-7 text-sm font-bold text-slate-800 hover:bg-slate-50">
+            Register more products
           </button>
         </div>
       </div>
@@ -534,416 +403,160 @@ if (currentStep === 4 && !currentUser) {
   }
 
   return (
-    <form key={formKey} ref={formRef} onSubmit={handleSubmit} noValidate>
-      <div className="mb-8">
-  <div className="mb-6 flex items-center justify-between">
-    <div>
-      <p className="text-sm font-semibold text-slate-500">
-        STEP {currentStep} OF 4
-      </p>
-      <h2 className="mt-1 text-xl font-bold text-slate-900">
-        {steps[currentStep - 1].title}
-      </h2>
-      <p className="mt-1 text-sm text-slate-500">
-        {steps[currentStep - 1].description}
-      </p>
-    </div>
-
-    <div className="text-2xl font-bold text-brand-600">
-      {Math.round((currentStep / 4) * 100)}%
-    </div>
-  </div>
-
-  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-    <div
-      className="h-full rounded-full bg-brand-500 transition-all duration-300"
-      style={{ width: `${(currentStep / 4) * 100}%` }}
-    />
-  </div>
-
-  <div className="mt-6 grid grid-cols-4 gap-2">
-    {steps.map((step) => (
-      <div key={step.number} className="text-center">
-        <div
-          className={`mx-auto flex size-9 items-center justify-center rounded-full text-sm font-bold ${
-            currentStep >= step.number
-              ? "bg-brand-500 text-black"
-              : "bg-slate-100 text-slate-400"
-          }`}
-        >
-          {currentStep > step.number ? (
-            <Check size={17} />
-          ) : (
-            step.number
-          )}
+    <form onSubmit={handleSubmit} noValidate>
+      <div ref={topRef} className="mb-8 scroll-mt-28">
+        <div className="mb-6 flex items-center justify-between">
+          <div>
+            <p className="text-sm font-semibold text-slate-500">STEP {step} OF 4</p>
+            <h2 className="mt-1 text-xl font-bold text-slate-900">{steps[step - 1].title}</h2>
+            <p className="mt-1 text-sm text-slate-500">{steps[step - 1].description}</p>
+          </div>
+          <div className="text-2xl font-bold text-brand-600">{step * 25}%</div>
         </div>
-
-        <p
-          className={`mt-2 hidden text-xs font-semibold sm:block ${
-            currentStep >= step.number
-              ? "text-slate-900"
-              : "text-slate-400"
-          }`}
-        >
-          {step.title}
-        </p>
-      </div>
-    ))}
-  </div>
-</div>
-      {/* Autofill Notification Banner for Logged-in Users */}
-      {currentUser && (
-        <div className="mb-8 flex items-center gap-2.5 rounded-2xl bg-amber-50 border border-amber-200/80 px-4 py-3 text-xs font-semibold text-amber-950">
-          <CheckCircle2 size={16} className="text-amber-600 shrink-0" />
-          <span>
-            Signed in as <strong>{currentUser.name}</strong> ({currentUser.email}) • Contact details autofilled and warranty will link directly to your Dashboard.
-          </span>
+        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+          <div className="h-full rounded-full bg-brand-500 transition-all duration-300" style={{ width: `${step * 25}%` }} />
         </div>
-      )}
-
-      {currentStep === 1 && (
-  <section className="mb-10">
-    <SectionTitle>01. Customer Information</SectionTitle>
-        <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
-          <Field id="customerName" label="Customer Name" required error={errors.customerName}>
-            <input {...inputProps("customerName")} type="text" autoComplete="name" placeholder="Enter your full name" onChange={(e) => update("customerName", e.target.value)} />
-          </Field>
-          <Field id="email" label="Email Address" required error={errors.email}>
-            <input {...inputProps("email")} type="email" autoComplete="email" placeholder="example@gmail.com" onChange={(e) => update("email", e.target.value)} />
-          </Field>
-          <Field id="mobile" label="Mobile Number" required error={errors.mobile}>
-            <input
-              {...inputProps("mobile")}
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel"
-              placeholder="Enter mobile number"
-              onChange={(e) => update("mobile", e.target.value)}
-            />
-          </Field>
-          <Field id="installationAddress" label="Installation Address" required error={errors.installationAddress} className="sm:col-span-2">
-            <textarea
-              {...inputProps("installationAddress")}
-              rows={3}
-              autoComplete="street-address"
-              placeholder="Enter complete installation address"
-              className={cn(inputClass, "min-h-[80px] resize-y py-3", errors.installationAddress ? "border-red-500" : "border-[#b7b7b7]")}
-              onChange={(e) => update("installationAddress", e.target.value)}
-            />
-          </Field>
-        </div>
-      </section>)}
-
-      {currentStep === 2 && (
-  <section className="mb-10">
-    <SectionTitle>02. Product Information</SectionTitle>
-        <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
-          <Field
-            id="productModel"
-            label="Product / Solar Model (from Product Master)"
-            required
-            error={errors.productModel}
-            hint={isCustomModel ? "Type your model number below" : "Select from registered Olitec models"}
-          >
-            {!isCustomModel ? (
-              <div className="space-y-2">
-                <select
-                  id="productModel"
-                  name="productModel"
-                  value={values.productModel}
-                  aria-invalid={errors.productModel ? true : undefined}
-                  className={cn(
-                    inputClass,
-                    "h-11 cursor-pointer bg-white",
-                    errors.productModel ? "border-red-500" : "border-[#b7b7b7]"
-                  )}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val === "__custom__") {
-                      setIsCustomModel(true);
-                      update("productModel", "");
-                    } else {
-                      update("productModel", val);
-                    }
-                    setSerialStatus("idle");
-                    setSerialValidated(false);
-                    setSerialMessage("");
-                  }}
-                >
-                  <option value="">-- Choose Product Model --</option>
-                  {products.map((p) => (
-                    <option key={p.id} value={p.model}>
-                      {p.name} ({p.model}) • {p.category}
-                    </option>
-                  ))}
-                  <option value="__custom__">✎ Other model / Enter manually...</option>
-                </select>
+        <div className="mt-6 grid grid-cols-4 gap-2">
+          {steps.map((s, i) => (
+            <div key={s.title} className="text-center">
+              <div className={cn("mx-auto flex size-9 items-center justify-center rounded-full text-sm font-bold", step > i ? "bg-brand-500 text-black" : "bg-slate-100 text-slate-400")}>
+                {step > i + 1 ? <Check size={17} /> : i + 1}
               </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="relative">
-                  <input
-                    {...inputProps("productModel")}
-                    type="text"
-                    placeholder="e.g. OLI-1H3L or custom model"
-onChange={(e) => {
-  update("productModel", e.target.value);
-  setSerialStatus("idle");
-  setSerialValidated(false);
-  setSerialMessage("");
-}}                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsCustomModel(false);
-                      update("productModel", "");
-                    }}
-                    className="absolute right-3 top-2.5 text-xs font-semibold text-brand-600 hover:underline"
-                  >
-                    Select from list
-                  </button>
-                </div>
-              </div>
-            )}
-          </Field>
-          <Field id="serialNumber" label="Product Serial Number" required error={errors.serialNumber} hint="e.g. OL-INV-2026-8812">
-            <input
-              {...inputProps("serialNumber")}
-              type="text"
-              autoComplete="off"
-              placeholder="Enter serial number"
-onChange={(e) => {
-  update("serialNumber", e.target.value.toUpperCase());
-  setSerialStatus("idle");
-  setSerialValidated(false);
-  setSerialMessage("");
-}}
-onBlur={handleSerialValidation}            />
-{serialStatus === "checking" && (
-  <p className="mt-1.5 text-xs text-slate-500">
-    Checking serial number...
-  </p>
-)}
-
-{serialStatus === "valid" && (
-  <p className="mt-1.5 flex items-center gap-1 text-xs text-emerald-600">
-    <CheckCircle2 size={14} />
-    {serialMessage}
-  </p>
-)}
-
-{serialStatus === "invalid" && (
-  <p className="mt-1.5 text-xs text-red-600">
-    {serialMessage}
-  </p>
-)}
-          </Field>
-        </div>
-      </section>)}
-
-      {currentStep === 3 && (
-  <section className="mb-10">
-    <SectionTitle>03. Purchase &amp; Installation Details</SectionTitle>
-        <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
-          <Field id="purchaseDate" label="Purchase Date" required error={errors.purchaseDate}>
-            <input {...inputProps("purchaseDate")} type="date" max={today} onChange={(e) => update("purchaseDate", e.target.value)} />
-          </Field>
-          <Field id="installationDate" label="Installation Date" required error={errors.installationDate}>
-            <input
-              {...inputProps("installationDate")}
-              type="date"
-              min={values.purchaseDate || undefined}
-              max={today}
-              onChange={(e) => update("installationDate", e.target.value)}
-            />
-          </Field>
-          <Field id="dealerName" label="Purchased From (Distributor or Partner)" required error={errors.dealerName}>
-            <input {...inputProps("dealerName")} type="text" placeholder="Enter the seller's name" onChange={(e) => update("dealerName", e.target.value)} />
-          </Field>
-          <Field id="dealerContact" label="Seller Contact Number" error={errors.dealerContact}>
-            <input {...inputProps("dealerContact")} type="tel" placeholder="Enter the seller's contact number" onChange={(e) => update("dealerContact", e.target.value)} />
-          </Field>
-        </div>
-      </section>)}
-
-      {currentStep === 4 && (
-  <>
-    <section className="mb-8">
-      <SectionTitle>04. Document Upload</SectionTitle>
-        <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
-          {(
-            [
-              ["invoice", "Purchase Invoice"],
-              ["installationDocument", "Installation Document"],
-            ] as const
-          ).map(([field, label]) => (
-            <Field key={field} id={field} label={label} required error={errors[field]} hint="PDF, JPG, PNG · up to 5 MB">
-              <input
-                id={field}
-                name={field}
-                type="file"
-                accept={INVOICE_ACCEPTED_TYPES.join(",")}
-                aria-invalid={errors[field] ? true : undefined}
-                aria-describedby={errors[field] ? `${field}-error` : undefined}
-                onChange={(e) => updateFile(field, e.target.files?.[0] ?? null)}
-                className={cn(
-                  "block w-full rounded-[12px] border bg-white px-3 py-2.5 text-sm text-ink file:mr-3 file:rounded-full file:border file:border-[#e6e6e6] file:bg-brand-50 file:px-3 file:py-1 file:text-sm file:font-semibold file:text-brand-800 hover:file:bg-brand-100",
-                  errors[field] ? "border-red-500" : "border-[#b7b7b7]",
-                )}
-              />
-            </Field>
+              <p className={cn("mt-2 hidden text-xs font-semibold sm:block", step > i ? "text-slate-900" : "text-slate-400")}>{s.title}</p>
+            </div>
           ))}
         </div>
-      </section>
-    
-      {/* 05. Account Activation & Email OTP (Only for users not currently signed in) */}
-      {!currentUser && (
-        <section className="mb-8">
-          <SectionTitle>05. Account Activation &amp; Email Verification</SectionTitle>
-          <div className="rounded-2xl border-2 border-brand-200 bg-brand-50/50 p-5 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2 text-brand-900 font-bold text-sm">
-              <ShieldCheck size={18} className="text-brand-600" />
-              <span>Create Account to Track This Warranty in Your Dashboard</span>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              To track this warranty, request service visits, and access product documents, set a password and verify your email address. Both account activation and warranty registration will be processed together.
-            </p>
+      </div>
 
-            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-800">
-                  Create Account Password <span className="text-brand-600">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPass ? "text" : "password"}
-                    required
-                    placeholder="Min 8 chars (letter & number)"
-                    value={signupPassword}
-                    onChange={(e) => setSignupPassword(e.target.value)}
-                    className="block w-full h-11 rounded-[12px] border border-slate-300 bg-white px-4 pr-10 text-sm text-black focus:border-brand-500 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPass((v) => !v)}
-                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
-                  >
-                    {showPass ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-800">
-                  Confirm Password <span className="text-brand-600">*</span>
-                </label>
-                <input
-                  type={showPass ? "text" : "password"}
-                  required
-                  placeholder="Re-type your password"
-                  value={signupConfirmPassword}
-                  onChange={(e) => setSignupConfirmPassword(e.target.value)}
-                  className="block w-full h-11 rounded-[12px] border border-slate-300 bg-white px-4 text-sm text-black focus:border-brand-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Email OTP Verification Section */}
-            <div className="pt-2 border-t border-brand-200/60">
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-slate-800">
-                  6-Digit Email Verification Code (OTP) <span className="text-brand-600">*</span>
-                </label>
-                <button
-                  type="button"
-                  disabled={otpLoading || !values.email}
-                  onClick={handleSendWarrantyOtp}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:text-brand-900 hover:underline disabled:opacity-50 cursor-pointer"
-                >
-                  <RefreshCw size={12} className={otpLoading ? "animate-spin" : ""} />
-                  <span>{otpSent ? "Resend OTP" : "Send OTP to " + (values.email || "Email")}</span>
-                </button>
-              </div>
-
-              {otpMsg && (
-                <p className="mb-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex items-center gap-1.5">
-                  <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-                  <span>{otpMsg}</span>
-                </p>
-              )}
-
-              <input
-                type="text"
-                maxLength={6}
-                required
-                placeholder="Enter 6-digit OTP code"
-                value={signupOtp}
-                onChange={(e) => setSignupOtp(e.target.value.replace(/\D/g, ""))}
-                className="block w-full h-11 rounded-[12px] border border-brand-300 bg-white px-4 font-mono text-base font-bold tracking-widest text-slate-900 focus:border-brand-500 focus:outline-none text-center"
-              />
-            </div>
+      {step === 1 && (
+        <section className="space-y-6">
+          <div className="grid gap-x-5 gap-y-5 sm:grid-cols-3">
+            <Field id="name" label="Customer Name" required error={errors.name}>
+              <input id="name" autoComplete="name" placeholder="Full name" value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} className={cn(inputClass, border(errors.name))} />
+            </Field>
+            <Field id="mobile" label="Phone" required error={errors.mobile}>
+              <input id="mobile" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} placeholder="10-digit mobile" value={customer.mobile} onChange={(e) => setCustomer({ ...customer, mobile: e.target.value.replace(/\D/g, "").slice(0, 10) })} className={cn(inputClass, border(errors.mobile))} />
+            </Field>
+            <Field id="email" label="Email" required error={errors.email}>
+              <input id="email" type="email" autoComplete="email" placeholder="example@gmail.com" value={customer.email} onChange={(e) => setCustomer({ ...customer, email: e.target.value })} className={cn(inputClass, border(errors.email))} />
+            </Field>
+          </div>
+          <div>
+            <h3 className="mb-4 border-b border-[#e6e6e6] pb-3 text-base font-semibold text-black">Install Address</h3>
+            <AddressFields prefix="customer" value={customerAddress} onChange={setCustomerAddress} errors={errors} addressLabel="Address" />
           </div>
         </section>
-      )}  
-  </>
-)}
+      )}
 
-   
-<div className="border-t border-[#e6e6e6] pt-5">
-  <p className="mb-5 text-xs text-muted">
-    Please verify all details before submitting your warranty registration.
-  </p>
+      {step === 2 && (
+        <section className="space-y-4">
+          <p className="text-sm text-slate-600">Enter each serial number exactly as printed on the product label, all in one line. The product type and model fill in automatically.</p>
+          {units.map((u, index) => {
+            const error = errors[`unit.${u.key}`] ?? (u.status === "invalid" ? u.message : undefined);
+            return (
+              <div key={u.key} className="rounded-2xl border border-slate-200 p-4">
+                <div className="grid items-start gap-4 sm:grid-cols-[1.3fr_1fr_1fr_auto]">
+                  <Field id={`serial-${u.key}`} label={`Serial Number ${units.length > 1 ? index + 1 : ""}`.trim()} required error={error}>
+                    <div className="relative">
+                      <input
+                        id={`serial-${u.key}`}
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        maxLength={40}
+                        placeholder="e.g. OLI1H5L2512000123"
+                        value={u.serial}
+                        onChange={(e) => setUnit(u.key, { serial: e.target.value.replace(/\s+/g, "").toUpperCase(), status: "idle", product: undefined, message: undefined })}
+                        onBlur={(e) => u.status === "idle" && checkSerial(u.key, e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); checkSerial(u.key, u.serial); } }}
+                        className={cn(inputClass, "pr-10 font-mono uppercase", border(error))}
+                      />
+                      <span className="absolute inset-y-0 right-3 flex items-center">
+                        {u.status === "checking" && <Loader2 size={18} className="animate-spin text-slate-400" />}
+                        {u.status === "valid" && <CheckCircle2 size={18} className="text-emerald-600" />}
+                      </span>
+                    </div>
+                  </Field>
+                  <Field id={`type-${u.key}`} label="Product Type">
+                    <input id={`type-${u.key}`} readOnly tabIndex={-1} value={u.product?.productType ?? ""} placeholder="—" className={cn(inputClass, "border-slate-200 bg-slate-50")} />
+                  </Field>
+                  <Field id={`model-${u.key}`} label="Model Number">
+                    <input id={`model-${u.key}`} readOnly tabIndex={-1} value={u.product?.model ?? ""} placeholder="—" title={u.product?.productName} className={cn(inputClass, "border-slate-200 bg-slate-50 font-mono")} />
+                  </Field>
+                  {units.length > 1 && (
+                    <button type="button" onClick={() => setUnits((rows) => rows.filter((r) => r.key !== u.key))} className="mt-7 flex size-11 items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Remove serial number ${index + 1}`}>
+                      <Trash2 size={18} />
+                    </button>
+                  )}
+                </div>
+                {u.product && <p className="mt-2 text-xs text-emerald-700">{u.product.productName}</p>}
+              </div>
+            );
+          })}
+          {units.length < MAX_UNITS && (
+            <button type="button" onClick={() => setUnits((rows) => [...rows, { key: nextKey.current++, serial: "", status: "idle", photo: null }])} className="inline-flex items-center gap-2 rounded-full border border-brand-300 bg-brand-50 px-5 py-2.5 text-sm font-bold text-[#A8450A] hover:bg-brand-100">
+              <Plus size={16} /> Add Serial Number
+            </button>
+          )}
+        </section>
+      )}
 
-  {formError && (
-    <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">
-      {formError}
-    </div>
-  )}
+      {step === 3 && (
+        <section className="space-y-6">
+          <div className="grid gap-x-5 gap-y-5 sm:grid-cols-3">
+            <Field id="date" label="Installation Date" required error={errors.date} hint={`Within the last ${WINDOW_DAYS} days`}>
+              <input id="date" type="date" min={earliest} max={today} value={installation.date} onChange={(e) => setInstallation({ ...installation, date: e.target.value })} className={cn(inputClass, border(errors.date))} />
+            </Field>
+            <Field id="installer" label="Installed By (EPC Contractor)" required error={errors.installer}>
+              <input id="installer" placeholder="Company / installer name" value={installation.installer} onChange={(e) => setInstallation({ ...installation, installer: e.target.value })} className={cn(inputClass, border(errors.installer))} />
+            </Field>
+            <Field id="contact" label="Installer Contact" required error={errors.contact}>
+              <input id="contact" type="tel" inputMode="numeric" maxLength={12} placeholder="Mobile number" value={installation.contact} onChange={(e) => setInstallation({ ...installation, contact: e.target.value.replace(/\D/g, "").slice(0, 12) })} className={cn(inputClass, border(errors.contact))} />
+            </Field>
+          </div>
+          <div>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#e6e6e6] pb-3">
+              <h3 className="text-base font-semibold text-black">Installer Address</h3>
+              <button type="button" onClick={() => setInstallerAddress({ ...customerAddress })} className="text-xs font-semibold text-[#A8450A] hover:underline">
+                Same as install address
+              </button>
+            </div>
+            <AddressFields prefix="installer" value={installerAddress} onChange={setInstallerAddress} errors={errors} addressLabel="Address" />
+          </div>
+        </section>
+      )}
 
-  <div className="flex items-center justify-between gap-3">
-    {/* Previous Button */}
-    <button
-      type="button"
-      onClick={() => {
-        setCurrentStep((step) => step - 1);
-        setFormError(undefined);
-      }}
-      disabled={currentStep === 1}
-      className="rounded-lg border border-gray-300 px-6 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
-    >
-      Previous
-    </button>
+      {step === 4 && (
+        <section className="space-y-6">
+          <div>
+            <h3 className="mb-3 text-base font-semibold text-black">Installation Image <span className="text-brand-600">*</span></h3>
+            <PhotoPicker id="installationPhoto" label="Photo of the installed system" file={installationPhoto} onChange={setInstallationPhoto} error={errors.installationPhoto} />
+          </div>
+          <div>
+            <h3 className="mb-3 text-base font-semibold text-black">Serial Number Image <span className="text-brand-600">*</span></h3>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {units.map((u) => (
+                <PhotoPicker key={u.key} id={`photo-${u.key}`} label={`Label of ${u.serial || "serial number"}`} file={u.photo} onChange={(f) => setUnit(u.key, { photo: f })} error={errors[`photo.${u.key}`]} />
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-muted">The serial number on the label must be readable. Photos are resized before upload.</p>
+          </div>
+        </section>
+      )}
 
-    {/* Next Button */}
-    {currentStep < 4 ? (
-      <button
-        type="button"
-        onClick={() => {
-          if (validateCurrentStep()) {
-            setCurrentStep((step) => step + 1);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }
-        }}
-className="rounded-lg bg-[#1F7A34] px-7 py-3 text-sm font-semibold text-white transition hover:bg-green-800"      >
-        Next
-      </button>
-    ) : (
-      /* Final Submit Button */
-      <button
-        type="submit"
-        disabled={
-          submitting ||
-          otpLoading ||
-          !serialValidated ||
-          serialStatus === "checking"
-        }
-className="rounded-lg bg-[#1F7A34] px-7 py-3 text-sm font-semibold text-white transition hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"      >
-        {submitting ? "Submitting..." : "Submit Registration"}
-      </button>
-    )}
-  </div>
-</div>
+      {formError && (
+        <p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{formError}</p>
+      )}
 
+      <div className="mt-8 flex items-center justify-between gap-3 border-t border-slate-100 pt-6">
+        {step > 1 ? (
+          <button type="button" onClick={() => go(step - 1)} className="inline-flex h-11 items-center gap-2 rounded-full border border-slate-300 bg-white px-6 text-sm font-bold text-slate-800 hover:bg-slate-50">
+            <ArrowLeft size={16} /> Back
+          </button>
+        ) : <span />}
+        <button type="submit" disabled={submitting} className="inline-flex h-11 items-center gap-2 rounded-full bg-[#161E2C] px-7 text-sm font-bold text-white shadow-sm transition hover:bg-[#D45C0A] disabled:opacity-60">
+          {submitting ? <><Loader2 size={16} className="animate-spin" /> Submitting…</> : step < 4 ? <>Next <ArrowRight size={16} /></> : <>Submit Registration <Check size={16} /></>}
+        </button>
+      </div>
     </form>
   );
 }

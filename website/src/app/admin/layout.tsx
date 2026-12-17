@@ -17,15 +17,18 @@ import {
   Inbox,
   Mail,
   Wrench,
+  QrCode,
 } from "lucide-react";
 import { getStoredToken, getStoredUser, logout, type UserProfile } from "@/services/auth";
 
 const navItems = [
   { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
   { label: "Product Master", href: "/admin/dashboard/products", icon: Package },
+  { label: "Warranty Registrations", href: "/admin/warranty-requests", icon: ShieldCheck },
   { label: "User Management", href: "/admin/users", icon: Users },
   { label: "Form Submissions", href: "/admin/inquiries", icon: Inbox },
   { label: "Service Requests", href: "/admin/service-requests", icon: Wrench },
+  { label: "QR Links", href: "/admin/qr-links", icon: QrCode },
   { label: "SMTP Settings", href: "/admin/smtp", icon: Mail },
 ];
 

@@ -92,7 +92,7 @@ export const productService = {
 
 async getBySlug(slug: string) {
   const row = await queryOne<Record<string, any>>(
-    "SELECT * FROM products WHERE slug = ? AND is_active = TRUE",
+    "SELECT * FROM products WHERE slug = ? AND is_active = TRUE AND COALESCE(show_on_website, 1) = 1",
     [slug],
   );
 

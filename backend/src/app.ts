@@ -6,6 +6,7 @@ import { healthRoutes } from "./routes/health.routes.js";
 import { apiRoutes } from "./routes/index.js";
 import { migrateAuthTables } from "./db/migrate-auth.js";
 import { migrateMediaTables } from "./db/migrate-media.js";
+import { migrateWarrantyRequestTables } from "./db/migrate-warranty-requests.js";
 import multipart from "@fastify/multipart";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
@@ -20,6 +21,9 @@ export async function buildApp(): Promise<FastifyInstance> {
     });
     await migrateMediaTables().catch((err) => {
       console.error("Media migration error:", err);
+    });
+    await migrateWarrantyRequestTables().catch((err) => {
+      console.error("Warranty registration migration error:", err);
     });
   }
 
