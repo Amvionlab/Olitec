@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: "Register Product Warranty | Olitec Hybrid Inverters & Batteries",
   description:
     "Activate official Olitec manufacturer warranty for your OLI-1H, OLI-3H hybrid inverter or OLB-5.12 LFP battery and download your digital certificate.",
-  alternates: { canonical: "/warranties/register" },
+  alternates: { canonical: "/qr/warranty" },
 };
 
 export default function RegisterWarrantyPage() {
@@ -17,11 +17,11 @@ export default function RegisterWarrantyPage() {
     <LegacyPage>
       <BreadcrumbJsonLd
         items={[
-          { name: "Customer Care", path: "/warranties/register" },
-          { name: "Register Warranty", path: "/warranties/register" },
+          { name: "Customer Care", path: "/qr/warranty" },
+          { name: "Register Warranty", path: "/qr/warranty" },
         ]}
       />
-      <CustomerCareBanner current="/warranties/register" />
+      <CustomerCareBanner current="/qr/warranty" />
       <WarrantyRegisterExplorer />
     </LegacyPage>
   );

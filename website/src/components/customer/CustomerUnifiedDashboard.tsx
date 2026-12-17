@@ -304,7 +304,7 @@ export function CustomerUnifiedDashboard() {
             Refresh
           </button>
           <Link
-            href="/warranties/register"
+            href="/qr/warranty"
             className="brand-gradient flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-black transition-all hover:brightness-105 shadow-sm active:scale-95"
           >
             <Plus size={15} />
@@ -729,7 +729,7 @@ export function CustomerUnifiedDashboard() {
           </div>
 
           <Link
-            href="/warranties/register"
+            href="/qr/warranty"
             className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer self-start sm:self-auto"
           >
             <Plus size={13} />
@@ -747,7 +747,7 @@ export function CustomerUnifiedDashboard() {
               Register your Olitec lithium battery, solar inverter, or power pack using the serial number on the invoice.
             </p>
             <Link
-              href="/warranties/register"
+              href="/qr/warranty"
               className="brand-gradient mt-4 inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold text-black hover:brightness-105 transition"
             >
               <Plus size={14} />

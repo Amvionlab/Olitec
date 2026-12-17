@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
   ...(isExport
     ? {}
     : {
+        // The warranty card QR code opens /qr/warranty, so that is the registration page now;
+        // old links and bookmarks to /warranties/register still arrive there (query string kept).
+        async redirects() {
+          return [{ source: "/warranties/register", destination: "/qr/warranty", permanent: true }];
+        },
         async rewrites() {
           return [
             {

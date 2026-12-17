@@ -5,7 +5,7 @@ export const dynamic = "force-static";
 
 export default function robots(): MetadataRoute.Robots {
   const disallow = ["/profile", "/warranties$", "/warranties/detail", "/admin", "/login", "/register"];
-  const allow = ["/", "/warranties/register"];
+  const allow = ["/", "/qr/warranty"];
 
   return {
     rules: [

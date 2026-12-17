@@ -57,11 +57,13 @@ export const PRODUCT_LIST: Seed[] = [
   { type: "Battery", phase: "AIO", model: "OLI-B56H-AIO", name: "All in One 56 kWh Battery", capacity: "56 kWh" },
 ];
 
-/** QR codes already printed on the warranty card; the admin can change where each one leads. */
-export const QR_LINKS = [
-  { code: "warranty", label: "Online warranty registration", defaultUrl: "/warranties/register" },
-  { code: "video-demo1", label: "Demo registration process video", defaultUrl: "/warranties/register" },
-  { code: "feedback1", label: "Customer feedback demo video", defaultUrl: "/media" },
+/**
+ * QR codes printed on the warranty card open olitec.in/qr/warranty (the registration form),
+ * /qr/video-demo1 and /qr/feedback1. The two video pages play the video set here by the admin.
+ */
+export const QR_VIDEOS = [
+  { code: "video-demo1", label: "Demo registration process video" },
+  { code: "feedback1", label: "Customer feedback demo video" },
 ] as const;
 
 /** Warranty length used for the seeded models (Product Master can change it per model). */
@@ -160,9 +162,11 @@ export async function migrateWarrantyRequestTables(): Promise<void> {
         ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci
       `);
 
-      for (const link of QR_LINKS) {
-        await execute("INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES (?, ?)", [`qr_${link.code}`, link.defaultUrl]);
+      for (const video of QR_VIDEOS) {
+        await execute("INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES (?, '')", [`qr_video_${video.code}`]);
       }
+      // Redirect targets from the first version of this feature (never deployed).
+      await execute("DELETE FROM app_settings WHERE setting_key IN ('qr_warranty', 'qr_video-demo1', 'qr_feedback1')");
 
       const seeded = await execute(
         "INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES ('product_list_2026_12_seeded', '1')",

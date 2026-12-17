@@ -19,7 +19,7 @@ export const companyContact = {
 };
 
 export const customerCareNav = [
-  { href: "/warranties/register", label: "Register your warranty" },
+  { href: "/qr/warranty", label: "Register your warranty" },
   { href: "/warranty-status", label: "Check warranty status" },
   { href: "/service-request", label: "Raise a service request" },
 ] as const;
@@ -335,7 +335,7 @@ export const warrantyStatusPage = {
   title: "Check your warranty status",
   lead: "Enter your product serial number and registered mobile number to see your warranty cover.",
   serialHint: "Printed on the product label and on your warranty card",
-  notRegistered: { href: "/warranties/register", label: "Not registered yet?" },
+  notRegistered: { href: "/qr/warranty", label: "Not registered yet?" },
 };
 
 export const serviceRequestPage = {

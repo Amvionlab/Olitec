@@ -89,12 +89,12 @@ export const publicWarrantyRequestRoutes: FastifyPluginAsync = async (app) => {
   );
 };
 
-/** Public: where each QR code printed on the warranty card should lead. */
+/** Public: the video shown on /qr/video-demo1 and /qr/feedback1 (url is null until the admin sets it). */
 export const qrRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { code: string } }>(
     "/:code",
     { schema: { params: { type: "object", required: ["code"], properties: { code: { type: "string", pattern: "^[a-z0-9-]{1,40}$" } } } } },
-    async (request) => ok({ url: await warrantyRequestService.qrTarget(request.params.code) }),
+    async (request) => ok(await warrantyRequestService.qrVideo(request.params.code)),
   );
 };
 
@@ -104,7 +104,7 @@ const idParams = {
   properties: { id: { type: "integer", minimum: 1 } },
 } as const;
 
-/** Admin: review warranty registrations and edit the QR links. */
+/** Admin: review warranty registrations and set the warranty-card videos. */
 export const adminWarrantyRequestRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", requireAdmin());
 
@@ -163,16 +163,16 @@ export const adminWarrantyRequestRoutes: FastifyPluginAsync = async (app) => {
     async (request) => ok(await warrantyRequestService.reject(request.params.id, request.user!.id, request.body.remark)),
   );
 
-  app.get("/qr-links", async () => ok(await warrantyRequestService.qrLinks()));
+  app.get("/qr-videos", async () => ok(await warrantyRequestService.qrVideos()));
 
   app.put<{ Params: { code: string }; Body: { url: string } }>(
-    "/qr-links/:code",
+    "/qr-videos/:code",
     {
       schema: {
         params: { type: "object", required: ["code"], properties: { code: { type: "string", pattern: "^[a-z0-9-]{1,40}$" } } },
-        body: { type: "object", required: ["url"], additionalProperties: false, properties: { url: { type: "string", minLength: 1, maxLength: 255 } } },
+        body: { type: "object", required: ["url"], additionalProperties: false, properties: { url: { type: "string", maxLength: 255 } } },
       },
     },
-    async (request) => ok(await warrantyRequestService.updateQrLink(request.params.code, request.body.url)),
+    async (request) => ok(await warrantyRequestService.updateQrVideo(request.params.code, request.body.url)),
   );
 };

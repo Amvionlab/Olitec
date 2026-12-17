@@ -17,7 +17,7 @@ export default function ServiceRequestPage() {
     <LegacyPage>
       <BreadcrumbJsonLd
         items={[
-          { name: "Customer Care", path: "/warranties/register" },
+          { name: "Customer Care", path: "/qr/warranty" },
           { name: "Service Request", path: "/service-request" },
         ]}
       />

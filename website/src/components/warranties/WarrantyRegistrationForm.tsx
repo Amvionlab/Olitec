@@ -231,12 +231,12 @@ function PhotoPicker({ id, file, onChange, error, label }: { id: string; file: F
   );
 }
 
-export function WarrantyRegistrationForm(_props: { defaultProductModel?: string } = {}) {
+export function WarrantyRegistrationForm({ defaultSerial = "" }: { defaultSerial?: string } = {}) {
   const [step, setStep] = useState(1);
   const [customer, setCustomer] = useState({ name: "", mobile: "", email: "" });
   const [customerAddress, setCustomerAddress] = useState<AddressValue>(emptyAddress);
   const nextKey = useRef(1);
-  const [units, setUnits] = useState<UnitRow[]>([{ key: 0, serial: "", status: "idle", photo: null }]);
+  const [units, setUnits] = useState<UnitRow[]>([{ key: 0, serial: defaultSerial, status: "idle", photo: null }]);
   const [installation, setInstallation] = useState({ date: "", installer: "", contact: "" });
   const [installerAddress, setInstallerAddress] = useState<AddressValue>(emptyAddress);
   const [installationPhoto, setInstallationPhoto] = useState<File | null>(null);
@@ -245,6 +245,12 @@ export function WarrantyRegistrationForm(_props: { defaultProductModel?: string 
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<WarrantyRegistrationResult>();
   const topRef = useRef<HTMLDivElement>(null);
+
+  // A serial from the link (?serial=) is checked straight away, so its model shows on step 2.
+  useEffect(() => {
+    if (defaultSerial) checkSerial(0, defaultSerial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (done) topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });

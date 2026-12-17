@@ -303,7 +303,7 @@ export function WarrantyStatusExplorer() {
             </p>
             <div className="mt-4">
               <Link
-                href="/warranties/register"
+                href="/qr/warranty"
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#161E2C] hover:bg-[#D45C0A] px-4 py-2.5 text-xs font-bold text-white transition shadow-xs"
               >
                 <span>Register your warranty</span>

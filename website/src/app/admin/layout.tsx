@@ -28,7 +28,7 @@ const navItems = [
   { label: "User Management", href: "/admin/users", icon: Users },
   { label: "Form Submissions", href: "/admin/inquiries", icon: Inbox },
   { label: "Service Requests", href: "/admin/service-requests", icon: Wrench },
-  { label: "QR Links", href: "/admin/qr-links", icon: QrCode },
+  { label: "QR Videos", href: "/admin/qr-videos", icon: QrCode },
   { label: "SMTP Settings", href: "/admin/smtp", icon: Mail },
 ];
 

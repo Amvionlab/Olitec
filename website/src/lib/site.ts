@@ -68,10 +68,10 @@ export const mainNav: readonly NavItem[] = [
   { href: "/downloads", label: "Downloads" },
   { href: "/media", label: "Media" },
   {
-    href: "/warranties/register",
+    href: "/qr/warranty",
     label: "Customer Care",
     children: [
-      { href: "/warranties/register", label: "Register your warranty", description: "Activate cover for a new Olitec product" },
+      { href: "/qr/warranty", label: "Register your warranty", description: "Activate cover for a new Olitec product" },
       { href: "/warranty-status", label: "Check warranty status", description: "Look up cover by serial number" },
       { href: "/service-request", label: "Raise a service request", description: "Report an issue and book a technician" },
     ],
@@ -111,7 +111,7 @@ export const footerColumns = [
   {
     title: "Customer Care",
     links: [
-      { href: "/warranties/register", label: "Register warranty" },
+      { href: "/qr/warranty", label: "Register warranty" },
       { href: "/warranty-status", label: "Warranty status" },
       { href: "/service-request", label: "Service request" },
       { href: "/login", label: "Portal Login" },

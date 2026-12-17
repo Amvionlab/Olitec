@@ -14,7 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/applications",
     "/downloads",
     "/media",
-    "/warranties/register",
+    "/qr/warranty",
     "/warranty-status",
     "/service-request",
     "/channel-partners",

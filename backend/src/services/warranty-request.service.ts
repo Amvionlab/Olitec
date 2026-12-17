@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { PoolConnection } from "mysql2/promise";
 import { execute, query, queryOne, withTransaction } from "../db/pool.js";
-import { QR_LINKS, migrateWarrantyRequestTables } from "../db/migrate-warranty-requests.js";
+import { QR_VIDEOS, migrateWarrantyRequestTables } from "../db/migrate-warranty-requests.js";
 import { BusinessRuleError, ConflictError, NotFoundError } from "../utils/errors.js";
 import { decodeUpload, removeUpload, storeUpload, uploadsDir, type UploadBody, type UploadFile } from "../utils/uploads.js";
 import { locationService } from "./location.service.js";
@@ -424,33 +424,32 @@ export const warrantyRequestService = {
     return this.get(id);
   },
 
-  // ---------------------------------------------------------------- QR links on the warranty card
+  // ---------------------------------------------------------------- videos behind the warranty-card QR codes
 
-  async qrLinks() {
+  async qrVideos() {
     await migrateWarrantyRequestTables();
-    const rows = await query<Row>("SELECT setting_key, setting_value FROM app_settings WHERE setting_key LIKE 'qr\\_%'");
-    const map = new Map(rows.map((r) => [r.setting_key as string, r.setting_value as string]));
-    return QR_LINKS.map((l) => ({ code: l.code, label: l.label, path: `/qr/${l.code}`, url: map.get(`qr_${l.code}`) ?? l.defaultUrl }));
+    const rows = await query<Row>("SELECT setting_key, setting_value FROM app_settings WHERE setting_key LIKE 'qr\\_video\\_%'");
+    const map = new Map(rows.map((r) => [r.setting_key as string, (r.setting_value as string) || ""]));
+    return QR_VIDEOS.map((v) => ({ code: v.code, label: v.label, path: `/qr/${v.code}`, url: map.get(`qr_video_${v.code}`) || null }));
   },
 
-  async qrTarget(code: string): Promise<string> {
-    const link = (await this.qrLinks()).find((l) => l.code === code);
-    if (!link) throw new NotFoundError("QR link");
-    return link.url;
+  async qrVideo(code: string) {
+    const video = (await this.qrVideos()).find((v) => v.code === code);
+    if (!video) throw new NotFoundError("Video");
+    return video;
   },
 
-  async updateQrLink(code: string, url: string) {
+  /** An https link (YouTube, Vimeo, Google Drive or a video file); empty clears it. */
+  async updateQrVideo(code: string, url: string) {
     await migrateWarrantyRequestTables();
-    if (!QR_LINKS.some((l) => l.code === code)) throw new NotFoundError("QR link");
+    if (!QR_VIDEOS.some((v) => v.code === code)) throw new NotFoundError("Video");
     const target = url.trim();
-    const isPath = /^\/(?!\/)[\w\-./?=&%#]*$/.test(target);
-    const isUrl = /^https:\/\/[^\s]+$/i.test(target);
-    if (!isPath && !isUrl) throw new BusinessRuleError("Use a page on this site (starting with /) or a full https:// link.");
+    if (target && !/^https:\/\/[^\s<>"']+$/i.test(target)) throw new BusinessRuleError("Paste the full video link, starting with https://");
     if (target.length > 255) throw new BusinessRuleError("The link is too long (255 characters at most).");
     await execute(
       "INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
-      [`qr_${code}`, target],
+      [`qr_video_${code}`, target],
     );
-    return this.qrLinks();
+    return this.qrVideos();
   },
 };

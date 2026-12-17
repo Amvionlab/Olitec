@@ -1,6 +1,6 @@
 import { getAuthHeaders } from "./auth";
 
-/** Admin: warranty registrations awaiting confirmation, and the warranty-card QR links. */
+/** Admin: warranty registrations awaiting confirmation, and the warranty-card videos. */
 
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000/api").replace(/\/$/, "");
 
@@ -48,11 +48,11 @@ export interface WarrantyRequestDetail extends WarrantyRequestSummary {
   }[];
 }
 
-export interface QrLink {
+export interface QrVideo {
   code: string;
   label: string;
   path: string;
-  url: string;
+  url: string | null;
 }
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -88,6 +88,6 @@ export async function fetchRequestPhoto(requestId: number, fileId: number): Prom
   return URL.createObjectURL(await res.blob());
 }
 
-export const getQrLinks = () => call<QrLink[]>("/admin/qr-links");
-export const updateQrLink = (code: string, url: string) =>
-  call<QrLink[]>(`/admin/qr-links/${code}`, { method: "PUT", body: JSON.stringify({ url }) });
+export const getQrVideos = () => call<QrVideo[]>("/admin/qr-videos");
+export const updateQrVideo = (code: string, url: string) =>
+  call<QrVideo[]>(`/admin/qr-videos/${code}`, { method: "PUT", body: JSON.stringify({ url }) });

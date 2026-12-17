@@ -233,7 +233,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
                   )}
 
                   <Link
-                    href={`/warranties/register?product=${product.id}`}
+                    href={`/qr/warranty?product=${product.id}`}
                     className="inline-flex h-11 items-center justify-center rounded-full border border-slate-300 bg-white px-4 text-xs font-bold text-[#161E2C] transition hover:border-[#D45C0A] hover:text-[#D45C0A]"
                   >
                     Register Warranty

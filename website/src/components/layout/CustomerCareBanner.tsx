@@ -2,11 +2,11 @@ import Link from "next/link";
 import { SlimPageBanner } from "./SlimPageBanner";
 import { cn } from "@/lib/cn";
 
-export type CustomerCareTab = "/warranties/register" | "/warranty-status" | "/service-request";
+export type CustomerCareTab = "/qr/warranty" | "/warranty-status" | "/service-request";
 
-export function CustomerCareBanner({ current }: { current: CustomerCareTab }) {
+export function CustomerCareBanner({ current }: { current?: CustomerCareTab }) {
   const tabs = [
-    { href: "/warranties/register", label: "Register warranty" },
+    { href: "/qr/warranty", label: "Register warranty" },
     { href: "/warranty-status", label: "Check warranty status" },
     { href: "/service-request", label: "Raise service request" },
   ] as const;

@@ -149,7 +149,7 @@ export default function SerialNumbersPage() {
     if (item.qrCode && (item.qrCode.startsWith("http://") || item.qrCode.startsWith("https://"))) {
       return item.qrCode;
     }
-    return `https://olitec.in/warranties/register?serial=${encodeURIComponent(item.serialNumber)}`;
+    return `https://olitec.in/qr/warranty?serial=${encodeURIComponent(item.serialNumber)}`;
   };
 
   const formatWarranty = (months?: number): string => {

@@ -59,7 +59,7 @@ export function WarrantiesContent() {
         <EmptyState
           title={status ? `No ${status.toLowerCase()} warranties` : "No registered products yet"}
           description="Register a product with its serial number and invoice to activate warranty cover."
-          action={<ButtonLink href="/warranties/register">Register a product</ButtonLink>}
+          action={<ButtonLink href="/qr/warranty">Register a product</ButtonLink>}
         />
       )}
     </Card>
