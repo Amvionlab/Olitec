@@ -49,11 +49,14 @@ export interface AdminProduct {
   slug: string;
   name: string;
   model: string;
+  /** Product type: LV Inverter, HV Inverter, AIO or Battery. */
   category: string;
+  phase?: string | null;
   capacity?: string;
   shortDescription: string;
   description: string;
-  warrantyMonths: number;
+  /** null until Olitec gives the warranty period for this model. */
+  warrantyMonths: number | null;
   priceInr: number;
   imageUrl?: string | null;
   isActive: boolean;
@@ -68,7 +71,7 @@ export interface AdminSerialNumber {
   modelNumber: string;
   capacity?: string;
   mrp?: number;
-  warrantyMonths?: number;
+  warrantyMonths?: number | null;
   purchaseDate?: string | null;
   warrantyStatus?: string | null;
   warrantyNumber?: string | null;
@@ -217,7 +220,9 @@ export async function createAdminProduct(product: {
   name: string;
   modelNumber: string;
   category: string;
-  warrantyMonths?: number;
+  phase?: string;
+  capacity?: string;
+  warrantyMonths?: number | null;
   priceInr?: number;
   shortDescription?: string;
   description?: string;
@@ -229,7 +234,9 @@ export async function createAdminProduct(product: {
   formData.append("name", product.name);
   formData.append("modelNumber", product.modelNumber);
   formData.append("category", product.category);
-  formData.append("warrantyMonths", String(product.warrantyMonths ?? 12));
+  formData.append("phase", product.phase ?? "");
+  formData.append("capacity", product.capacity ?? "");
+  formData.append("warrantyMonths", product.warrantyMonths ? String(product.warrantyMonths) : "");
   formData.append("priceInr", String(product.priceInr ?? 0));
   formData.append("shortDescription", product.shortDescription ?? "");
   formData.append("description", product.description ?? "");
@@ -263,7 +270,9 @@ export async function updateAdminProduct(
     name: string;
     modelNumber: string;
     category: string;
-    warrantyMonths: number;
+    phase?: string;
+    capacity?: string;
+    warrantyMonths: number | null;
     priceInr: number;
     shortDescription?: string;
     description?: string;
@@ -278,7 +287,9 @@ export async function updateAdminProduct(
   formData.append("name", input.name);
   formData.append("modelNumber", input.modelNumber);
   formData.append("category", input.category);
-  formData.append("warrantyMonths", String(input.warrantyMonths));
+  formData.append("phase", input.phase ?? "");
+  formData.append("capacity", input.capacity ?? "");
+  formData.append("warrantyMonths", input.warrantyMonths ? String(input.warrantyMonths) : "");
   formData.append("priceInr", String(input.priceInr));
   formData.append("shortDescription", input.shortDescription ?? "");
   formData.append("description", input.description ?? "");

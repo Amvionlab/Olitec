@@ -66,8 +66,14 @@ export const QR_VIDEOS = [
   { code: "feedback1", label: "Customer feedback demo video" },
 ] as const;
 
-/** Warranty length used for the seeded models (Product Master can change it per model). */
-const warrantyMonthsFor = (type: string) => (type === "Battery" ? 120 : 60);
+/** Product types and phases from Olitec's product list; Product Master offers exactly these. */
+export const PRODUCT_TYPES = ["LV Inverter", "HV Inverter", "AIO", "Battery"] as const;
+export const PRODUCT_PHASES: Record<string, readonly string[]> = {
+  "LV Inverter": ["Single", "Three"],
+  "HV Inverter": ["Single", "Three"],
+  AIO: ["Single", "Three"],
+  Battery: ["LV", "HV", "AIO"],
+};
 
 async function hasColumn(table: string, column: string) {
   return (await query(`SHOW COLUMNS FROM ${table} LIKE ?`, [column])).length > 0;
@@ -84,6 +90,15 @@ export async function migrateWarrantyRequestTables(): Promise<void> {
       await migrateMediaTables(); // app_settings
 
       // Product master: phase, and whether the model has a public page under /products.
+      // Older databases (backend/database/warranty_db_fresh.sql before December 2026) have no capacity column.
+      if (!(await hasColumn("products", "capacity"))) {
+        await execute("ALTER TABLE products ADD COLUMN capacity VARCHAR(50) NULL AFTER category");
+      }
+      // The warranty period comes from Olitec per model; until it is entered it stays empty (NULL).
+      const warrantyColumn = await query<{ Null: string }>("SHOW COLUMNS FROM products LIKE 'warranty_months'");
+      if (warrantyColumn[0]?.Null === "NO") {
+        await execute("ALTER TABLE products MODIFY warranty_months SMALLINT UNSIGNED NULL DEFAULT NULL");
+      }
       if (!(await hasColumn("products", "phase"))) {
         await execute("ALTER TABLE products ADD COLUMN phase VARCHAR(20) NULL AFTER category");
       }
@@ -178,14 +193,25 @@ export async function migrateWarrantyRequestTables(): Promise<void> {
           // website stays shown; one that was switched off becomes usable for registration but stays hidden.
           await execute(
             `INSERT INTO products (slug, name, model_number, category, phase, capacity, short_description, warranty_months, price_inr, is_active, show_on_website)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 0)
+             VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, 1, 0)
              ON DUPLICATE KEY UPDATE name = VALUES(name), category = VALUES(category), phase = VALUES(phase),
                capacity = VALUES(capacity), short_description = VALUES(short_description),
                show_on_website = IF(is_active = 1, show_on_website, 0), is_active = 1`,
-            [slug, p.name, p.model, p.type, p.phase, p.capacity, p.name, warrantyMonthsFor(p.type)],
+            [slug, p.name, p.model, p.type, p.phase, p.capacity, p.name],
           );
         }
         console.log(`[DB] Product list seeded (${PRODUCT_LIST.length} models).`);
+      }
+
+      // The first version of the seed guessed 60 / 120 months; Olitec's list gives no warranty period.
+      const unset = await execute(
+        "INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES ('product_warranty_unset_2026_12', '1')",
+      );
+      if (unset.affectedRows === 1) {
+        await execute(
+          `UPDATE products SET warranty_months = NULL WHERE model_number IN (${PRODUCT_LIST.map(() => "?").join(", ")})`,
+          PRODUCT_LIST.map((p) => p.model),
+        );
       }
 
       ensured = true;

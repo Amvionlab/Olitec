@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/ui/Dialogs";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -76,7 +77,7 @@ export default function UserManagementPage() {
         ? `Deactivate account for "${user.name}"? They will not be able to log in.`
         : `Re-activate account for "${user.name}"?`;
 
-    if (!window.confirm(promptMsg)) return;
+    if (!(await confirmDialog({ title: nextStatus === "inactive" ? "Deactivate account?" : "Re-activate account?", message: promptMsg, confirmLabel: nextStatus === "inactive" ? "Deactivate" : "Re-activate", danger: nextStatus === "inactive" }))) return;
 
     try {
       await updateUserStatus(user.numericId, nextStatus);

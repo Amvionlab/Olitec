@@ -1,5 +1,6 @@
 "use client";
 
+import { notify } from "@/components/ui/Dialogs";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -217,7 +218,7 @@ export function CustomerUnifiedDashboard() {
       setProfileMsg("Profile updated successfully!");
       setTimeout(() => setProfileMsg(undefined), 3000);
     } catch (err: any) {
-      alert("Failed to update profile: " + err.message);
+      notify("Failed to update profile: " + err.message, "error");
     } finally {
       setSavingProfile(false);
     }

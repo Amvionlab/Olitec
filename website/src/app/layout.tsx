@@ -3,6 +3,7 @@ import { Figtree } from "next/font/google";
 import { siteConfig } from "@/lib/site";
 import "./globals.css";
 import { MotionReady } from "@/components/ui/MotionReady";
+import { DialogHost } from "@/components/ui/Dialogs";
 
 // Figtree stands in for the licensed Faktum typeface used in the Figma design.
 const figtree = Figtree({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-figtree", display: "swap" });
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen font-sans" suppressHydrationWarning>
         {children}
         <MotionReady />
+        <DialogHost />
       </body>
     </html>
   );

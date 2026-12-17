@@ -5,6 +5,8 @@ import {
   execute,
   withTransaction,
 } from "../db/pool.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../utils/errors.js";
+
 export interface SerialNumberFilters {
   search?: string;
   model?: string;
@@ -62,7 +64,7 @@ export const serialNumberService = {
         p.model_number AS modelNumber,
         COALESCE(p.capacity, '-') AS capacity,
         COALESCE(p.price_inr, 0) AS mrp,
-        COALESCE(p.warranty_months, 12) AS warrantyMonths,
+        p.warranty_months AS warrantyMonths,
         COALESCE(w.purchase_date, sn.purchase_date, DATE(sn.created_at)) AS purchaseDate,
         w.warranty_number AS warrantyNumber,
         COALESCE(w.status, 'active') AS warrantyStatus,
@@ -141,18 +143,21 @@ export const serialNumberService = {
       );
 
       if (!product) {
-        throw new Error("Selected product does not exist.");
+        throw new NotFoundError("Product");
+      }
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.productionMonth)) {
+        throw new BadRequestError("Production month must be in YYYY-MM format.");
       }
 
       // 2. Check duplicate serial number
       const existing = await queryOne<{ id: number }>(
-        `SELECT id FROM serial_numbers WHERE serial_number = ?`,
+        `SELECT id FROM serial_numbers WHERE UPPER(serial_number) = UPPER(?)`,
         [input.serialNumber],
         connection
       );
 
       if (existing) {
-        throw new Error("This serial number already exists.");
+        throw new ConflictError(`Serial number ${input.serialNumber} already exists.`);
       }
 
       // 3. Find or create batch
@@ -171,16 +176,9 @@ export const serialNumberService = {
 
       let batchId: number;
 
+      // An existing batch number is reused, as bulk import does: each serial keeps its own product,
+      // so a month's batch (e.g. BATCH-2026-12) can hold serials of several models.
       if (batch) {
-        if (
-          Number(batch.product_id) !== input.productId ||
-          String(batch.production_month).slice(0, 7) !== input.productionMonth
-        ) {
-          throw new Error(
-            "Batch number already exists with different product or production month."
-          );
-        }
-
         batchId = Number(batch.id);
       } else {
         const batchResult = await execute(

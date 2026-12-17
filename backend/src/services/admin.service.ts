@@ -245,7 +245,7 @@ export const adminService = {
         productName: r.matched_product_name || r.product_model,
         capacity: r.matched_capacity || "",
         mrp: Number(r.matched_mrp || 0),
-        warrantyMonths: Number(r.matched_warranty_months || 60),
+        warrantyMonths: Number(r.matched_warranty_months) || undefined,
         serialNumber: r.serial_number,
         purchaseDate: isoDate(r.purchase_date)!,
         installationDate: isoDate(r.installation_date),

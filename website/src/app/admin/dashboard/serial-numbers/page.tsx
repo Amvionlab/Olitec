@@ -1,5 +1,6 @@
 "use client";
 
+import { notify } from "@/components/ui/Dialogs";
 import { useMemo, useState, useEffect, useRef } from "react";
 import ProductManagementTabs from "@/components/admin/ProductManagementTabs";
 import {
@@ -63,6 +64,7 @@ export default function SerialNumbersPage() {
   // Single Serial Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [modalError, setModalError] = useState<string>();
   const [form, setForm] = useState({
     productId: "",
     serialNumber: "",
@@ -92,7 +94,8 @@ export default function SerialNumbersPage() {
         getSerialNumberStats().catch(() => ({ totalSerialNumbers: 0, totalProducts: 0, generatedBatches: 0 })),
       ]);
 
-      setProducts(prodRes);
+      // Only active models can get new serial numbers.
+      setProducts(prodRes.filter((p) => p.isActive));
       setSerialNumbers(serialRes);
       setStats(statsRes);
     } catch (err: any) {
@@ -152,10 +155,10 @@ export default function SerialNumbersPage() {
     return `https://olitec.in/qr/warranty?serial=${encodeURIComponent(item.serialNumber)}`;
   };
 
-  const formatWarranty = (months?: number): string => {
-    if (!months) return "—";
-    const years = Math.round(months / 12);
-    return years >= 1 ? `${years} years` : `${months} months`;
+  const formatWarranty = (months?: number | null): string => {
+    if (!months) return "Not set";
+    if (months % 12 === 0) return `${months / 12} year${months === 12 ? "" : "s"}`;
+    return `${months} months`;
   };
 
   const formatMrp = (mrp?: number): string => {
@@ -237,11 +240,12 @@ export default function SerialNumbersPage() {
   const handleSingleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.productId || !form.serialNumber.trim() || !form.batchNumber.trim() || !form.productionMonth) {
-      setMessage({ type: "error", text: "Please fill in all required fields (Product, Serial, Batch, Month)." });
+      setModalError("Please fill in all required fields (Product, Serial, Batch, Month).");
       return;
     }
 
     setSaving(true);
+    setModalError(undefined);
     try {
       await createAdminSerialNumber({
         productId: Number(form.productId),
@@ -252,6 +256,7 @@ export default function SerialNumbersPage() {
       });
 
       setMessage({ type: "success", text: `Serial number "${form.serialNumber.trim()}" registered successfully!` });
+      notify(`Serial number ${form.serialNumber.trim()} added.`, "success");
       setIsModalOpen(false);
       setForm({
         productId: "",
@@ -262,7 +267,8 @@ export default function SerialNumbersPage() {
       });
       loadData();
     } catch (err: any) {
-      setMessage({ type: "error", text: err?.message || "Failed to create serial number." });
+      // Shown inside the popup, where the admin is looking (the page message is behind the overlay).
+      setModalError(err?.message || "Failed to create serial number.");
     } finally {
       setSaving(false);
     }
@@ -405,7 +411,7 @@ export default function SerialNumbersPage() {
   const handleBulkSubmit = async () => {
     const validItems = bulkRows.filter((r) => r.isValid);
     if (validItems.length === 0) {
-      alert("No valid rows found to import.");
+      notify("No valid rows found to import.", "error");
       return;
     }
 
@@ -431,7 +437,7 @@ export default function SerialNumbersPage() {
       // Reload serial numbers list
       await loadData();
     } catch (err: any) {
-      alert("Bulk import error: " + (err?.message || "Failed to process import"));
+      notify("Bulk import error: " + (err?.message || "Failed to process import"), "error");
     } finally {
       setBulkImporting(false);
     }
@@ -494,6 +500,7 @@ export default function SerialNumbersPage() {
                 productionMonth: new Date().toISOString().slice(0, 7),
                 qrCode: "",
               });
+              setModalError(undefined);
               setIsModalOpen(true);
             }}
             className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-xs transition hover:bg-slate-50"
@@ -808,6 +815,10 @@ export default function SerialNumbersPage() {
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
                 />
               </div>
+
+              {modalError && (
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{modalError}</p>
+              )}
 
               <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
                 <button

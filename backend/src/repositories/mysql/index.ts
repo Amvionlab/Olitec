@@ -400,7 +400,7 @@ export const mysqlWarrantyRegistrationRepository: WarrantyRegistrationRepository
       productName: row.product_name || row.product_model,
       capacity: row.capacity || "",
       mrp: Number(row.mrp) || 0,
-      warrantyMonths: Number(row.warranty_months) || 60,
+      warrantyMonths: Number(row.warranty_months) || undefined,
       serialNumber: row.serial_number,
       customerName: row.customer_name,
       mobile: row.mobile,

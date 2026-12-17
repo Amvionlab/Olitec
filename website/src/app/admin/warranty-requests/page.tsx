@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog } from "@/components/ui/Dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Clock3, Loader2, RefreshCw, Search, ShieldCheck, X, XCircle } from "lucide-react";
 import {
@@ -71,7 +72,7 @@ function Detail({ id, onClose, onChanged }: { id: number; onClose: () => void; o
       setError("Write the reason for rejecting; it is emailed to the customer.");
       return;
     }
-    if (kind === "approve" && !window.confirm(`Confirm the warranty for ${data?.items.length} unit(s)? Warranties start from the installation date.`)) return;
+    if (kind === "approve" && !(await confirmDialog({ title: `Confirm the warranty for ${data?.items.length} unit(s)?`, message: "Warranties start from the installation date and the customer is emailed.", confirmLabel: "Confirm warranty" }))) return;
     setBusy(kind);
     setError(undefined);
     try {

@@ -78,7 +78,7 @@ export interface SerialLookup {
   phase: string | null;
   model: string;
   productName: string;
-  warrantyMonths: number;
+  warrantyMonths: number | null;
 }
 
 async function findSerial(serial: string, db?: PoolConnection): Promise<SerialLookup> {
@@ -105,7 +105,7 @@ async function findSerial(serial: string, db?: PoolConnection): Promise<SerialLo
     phase: row.phase ?? null,
     model: row.model_number,
     productName: row.name,
-    warrantyMonths: Number(row.warranty_months) || 12,
+    warrantyMonths: row.warranty_months === null ? null : Number(row.warranty_months),
   };
 }
 
@@ -364,7 +364,12 @@ export const warrantyRequestService = {
         const product = item.product_id
           ? await queryOne<Row>("SELECT warranty_months FROM products WHERE id = ?", [item.product_id], db)
           : undefined;
-        const months = Number(product?.warranty_months) || 12;
+        const months = Number(product?.warranty_months);
+        if (!months) {
+          throw new BusinessRuleError(
+            `The warranty period for ${item.product_model} is not set. Enter it in Product Master, then confirm this registration.`,
+          );
+        }
         const end = warrantyEnd(start, months);
         const inserted = await execute(
           `INSERT INTO warranties (

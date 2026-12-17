@@ -199,7 +199,9 @@ async bulkImportSerialNumbers(
     name: fields.name || "",
     modelNumber: fields.modelNumber || "",
     category: fields.category || "",
-    warrantyMonths: Number(fields.warrantyMonths || 12),
+    phase: fields.phase || null,
+    capacity: fields.capacity || "",
+    warrantyMonths: fields.warrantyMonths?.trim() ? Number(fields.warrantyMonths) : null,
     priceInr: Number(fields.priceInr || 0),
     shortDescription: fields.shortDescription || "",
     description: fields.description || "",
@@ -252,8 +254,10 @@ async updateProduct(request: FastifyRequest<{ Params: IdParams }>) {
     ...(fields.name !== undefined && { name: fields.name }),
     ...(fields.modelNumber !== undefined && { modelNumber: fields.modelNumber }),
     ...(fields.category !== undefined && { category: fields.category }),
+    ...(fields.phase !== undefined && { phase: fields.phase || null }),
+    ...(fields.capacity !== undefined && { capacity: fields.capacity }),
     ...(fields.warrantyMonths !== undefined && {
-      warrantyMonths: Number(fields.warrantyMonths),
+      warrantyMonths: fields.warrantyMonths.trim() ? Number(fields.warrantyMonths) : null,
     }),
     ...(fields.priceInr !== undefined && {
       priceInr: Number(fields.priceInr),

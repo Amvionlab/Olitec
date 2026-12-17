@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmDialog, notify } from "@/components/ui/Dialogs";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {  Inbox,
@@ -164,7 +165,7 @@ const openDetailModal = (inq: InquiryItem) => {
       // Reload stats in background
       getInquiryStats().then(setStats).catch(() => {});
     } catch (err: any) {
-      alert("Failed to update status: " + err.message);
+      notify("Failed to update status: " + err.message, "error");
     } finally {
       setUpdating(false);
     }
@@ -173,12 +174,12 @@ const openDetailModal = (inq: InquiryItem) => {
   if (!selectedInquiry) return;
 
   if (!engineerName.trim() || !engineerContact.trim()) {
-    alert("Please enter engineer name and contact number.");
+    notify("Please enter engineer name and contact number.", "error");
     return;
   }
 
   if (!/^\d{10,15}$/.test(engineerContact.replace(/\D/g, ""))) {
-    alert("Please enter a valid engineer contact number.");
+    notify("Please enter a valid engineer contact number.", "error");
     return;
   }
 
@@ -202,7 +203,7 @@ const openDetailModal = (inq: InquiryItem) => {
 
     getInquiryStats().then(setStats).catch(() => {});
   } catch (err: any) {
-    alert("Failed to assign engineer: " + err.message);
+    notify("Failed to assign engineer: " + err.message, "error");
   } finally {
     setUpdating(false);
   }
@@ -235,7 +236,7 @@ const handleSaveNotes = async () => {
     setActionSuccess("Admin notes saved successfully!");
   } catch (err: any) {
     console.error("Save notes error:", err);
-    alert("Failed to save notes: " + err.message);
+    notify("Failed to save notes: " + err.message, "error");
   } finally {
     setUpdating(false);
   }
@@ -243,14 +244,14 @@ const handleSaveNotes = async () => {
 
 
   const handleDelete = async (id: number) => {
-    if (!confirm("Are you sure you want to delete this submission?")) return;
+    if (!(await confirmDialog({ title: "Delete this submission?", message: "It is removed permanently and cannot be restored.", confirmLabel: "Delete", danger: true }))) return;
     try {
       await deleteInquiryRecord(id);
       setSelectedInquiry(null);
       setInquiries((prev) => prev.filter((item) => item.id !== id));
       loadData();
     } catch (err: any) {
-      alert("Failed to delete submission: " + err.message);
+      notify("Failed to delete submission: " + err.message, "error");
     }
   };
   const serviceStatusCards = [
@@ -652,7 +653,7 @@ const handleSaveNotes = async () => {
                           downloadInquiryFile(
                             selectedInquiry.id,
                             selectedInquiry.details?.attachmentName || selectedInquiry.reference_no,
-                          ).catch((err) => alert(err?.message || "Could not download the attachment."))
+                          ).catch((err) => notify(err?.message || "Could not download the attachment.", "error"))
                         }
                         className="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-700"
                       >

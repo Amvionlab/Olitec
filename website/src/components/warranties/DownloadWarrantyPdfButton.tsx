@@ -1,5 +1,6 @@
 "use client";
 
+import { notify } from "@/components/ui/Dialogs";
 import { useState } from "react";
 import { Download, FileText, Loader2 } from "lucide-react";
 import {
@@ -28,7 +29,7 @@ export function DownloadWarrantyPdfButton({
       await downloadWarrantyCertificate(data);
     } catch (err) {
       console.error("Failed to generate warranty PDF:", err);
-      alert("Could not generate certificate PDF. Please try again.");
+      notify("Could not generate the certificate PDF. Please try again.", "error");
     } finally {
       setDownloading(false);
     }
